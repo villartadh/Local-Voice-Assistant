@@ -1,5 +1,5 @@
 # Local Voice Assistant
-**v0.5.0 · Engineering candidate · Windows 11 x64 priority · NOT production accepted**
+**v0.6.0 · Engineering candidate · Windows 11 x64 priority · NOT production accepted**
 
 A privacy-first local desktop voice assistant built with Tauri 2, Rust, React 19, whisper-rs, cpal, Ollama, and an OpenAI-compatible local Chatterbox TTS endpoint.
 
@@ -38,9 +38,15 @@ cargo test --locked --manifest-path core/Cargo.toml
 npx playwright install chromium
 npx playwright test
 cargo test --locked --manifest-path src-tauri/Cargo.toml
-node scripts/gate.mjs --browser --native
+node scripts/gate.mjs --profile full
 ```
 The web UI can be opened via `npm run dev` for design review; it is explicitly labeled preview and does not implement actual voice/AI flows. Windows 11 x64 is the current release target: native microphone, real models, playback, hotkeys, privacy, and device UAT remain required. Other native platform acceptance is deferred; portable core regressions remain active. macOS and Linux adapters are preliminary, with Linux screen capture unavailable in this candidate.
+
+## Diagnostics and recovery (v0.6.0)
+Open Settings → Diagnostics to check saved services, see plain-language remediation, inspect the in-memory journal (latest 256 structural events), and export a local support ZIP. The ZIP contains only `report.json` and `report.sha256`: no config values, paths, model/device names, raw errors, transcripts, recordings, knowledge content, or screenshots. It is saved under the application's settings directory in `support`; nothing is uploaded. The report distinguishes service availability from manual device UAT.
+- A validated prior settings backup can be restored only by explicit action. Current settings are preserved in a unique `settings-write-…/previous.json` directory, the backup stays intact, and the current turn is cancelled. Restart if the shortcut profile changes. Recovery does not change knowledge data. Do not share these settings-write directories or config files.
+- Invalid or oversized settings cannot poison the last valid backup. Setup remains available when recovery is not possible. Startup never automatically restores a backup.
+- Developer test gates: `node scripts/gate.mjs --profile frontend|core|browser|native|full` (choose one). Use the Windows native preflight for native/full on Windows. Each run writes a unique evidence directory, manifest with commit/dirty state, per-check duration/result and SHA-256 log digests. Verify with `node scripts/verify-gate.mjs evidence/gate-SESSION`. Raw test logs may contain developer paths; review before sharing. Checksums are not signatures. Use CI and manual UAT for acceptance.
 
 ## Windows model provisioning (v0.2.0)
 The built application offers a Windows PowerShell console from Settings → Setup, after scanning local models. The console does not install system software or alter execution policy. If blocked by organizational PowerShell policy, use your administrator-approved manual setup rather than bypassing it. Ollama and Chatterbox still require separate installation and startup. Use the default loopback endpoint in the console, disable Ollama cloud features, and confirm each model download. Whisper Base multilingual is pinned to the upstream revision and SHA-256, downloaded to a unique staged file, then moved into `%LOCALAPPDATA%\LocalVoiceAssistant\models\ggml-base.bin` only after verification. Existing files are never overwritten. The read-only scan checks file presence and tags, not whether the model can actually transcribe or generate. The `-CheckOnly` flag probes the managed file and Ollama executable without downloading or creating directories.
@@ -59,7 +65,7 @@ Settings → Voice & hotkeys can refresh and choose a system-default or uniquely
 Only six known intents can be executed; argument objects are validated before permission prompts. Clipboard, visible applications, primary-display capture and browser opening require one-time approval, expire after 60 seconds, and are limited to four prompts per turn. Declined or expired tools cannot re-prompt in the same turn. The exact canonical HTTP(S) URL and requested screen analysis are shown. A saved permission change or cancellation is checked before and during local subprocesses; cancelled/failed output is discarded. The latest tool outcome is displayed independently of model-generated wording. Windows commands use the fixed OS PowerShell executable, bounded output and 12-second text / 20-second screenshot deadlines. Screen analysis scales locally to at most 1600 pixels on either side; screenshots stay in memory and go only to the configured local vision model. No unrestricted shell, arbitrary application launch, background screen tracking or new desktop permissions are introduced. Browser launch cannot be undone after the OS accepts it. Physical clipboard, display scaling, browser and vision UAT are still required.
 
 ## Windows installer candidate
-GitHub Actions run [46142813151](https://github.com/villartadh/Local-Voice-Assistant/actions/runs/46142813151) produced the v0.4.0 NSIS installer, passed all five CI jobs, and merged via PR #5. The v0.5.0 candidate needs a fresh engineering gate. Installers are unsigned and require local models; automated runner checks are not Windows 11 hardware acceptance. Download the build artifact, extract the setup executable, install it and follow Settings → Setup.
+GitHub Actions run [46145971664](https://github.com/villartadh/Local-Voice-Assistant/actions/runs/46145971664) produced the v0.5.0 NSIS installer, passed all five CI jobs, and merged via PR #6. The v0.6.0 candidate needs a fresh engineering gate. Installers are unsigned and require local models; automated runner checks are not Windows 11 hardware acceptance. Download the build artifact, extract the setup executable, install it and follow Settings → Setup.
 
 ## Limits
 - Full model weights, native installer and model services are not bundled in source.

@@ -214,3 +214,30 @@ test('orb shows retrieved references only for the current simulated turn',async(
  await page.getByRole('button',{name:'Clear conversation'}).click();
  await expect(page.getByText('Retrieved sources',{exact:true})).toHaveCount(0);
 });
+
+test('diagnostics preview validates backup, preserves privacy and clears the local journal',async({page})=>{
+ await page.goto('/?settings=1&demoRecovery=1');
+ await page.getByRole('button',{name:'Diagnostics',exact:true}).click();
+ await expect(page.getByText('Settings invalid or unreadable',{exact:true})).toBeVisible();
+ await expect(page.getByText('A valid settings backup is available.',{exact:false})).toBeVisible();
+ const restore=page.getByRole('button',{name:'Restore settings backup'});
+ await expect(restore).toBeEnabled();
+ page.once('dialog',d=>d.dismiss());
+ await restore.click();
+ await expect(page.getByText('Settings invalid or unreadable',{exact:true})).toBeVisible();
+ page.once('dialog',d=>d.accept());
+ await restore.click();
+ await expect(page.getByText('Settings backup restored',{exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'Config',exact:true}).click();
+ await expect(page.getByLabel('Chat model')).toHaveValue('qwen3:1.7b');
+ await page.getByRole('button',{name:'Diagnostics',exact:true}).click();
+ await page.getByRole('button',{name:'Check services',exact:true}).click();
+ await expect(page.getByText('Saved services checked',{exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'Export support ZIP'}).click();
+ await expect(page.getByText('Simulated export. No support ZIP was created.')).toBeVisible();
+ page.once('dialog',d=>d.accept());
+ await page.getByRole('button',{name:'Clear journal'}).click();
+ await expect(page.getByText('Journal cleared',{exact:true})).toBeVisible();
+ await expect(page.getByText('Saved services checked',{exact:true})).toHaveCount(0);
+ await expect(page.getByText('No live check is recorded.',{exact:false})).toBeVisible();
+});
