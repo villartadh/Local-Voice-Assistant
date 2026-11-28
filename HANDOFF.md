@@ -5,26 +5,25 @@
 - Canonical repository: https://github.com/villartadh/Local-Voice-Assistant (public).
 - Operating reference: [Project Handoff and Continuation Playbook v1.0](https://chatgpt.com/space/page_81715760d6148191b146cb71cd9950df).
 - Scope: authorized reversible engineering and development integration. Real device/data acceptance and release promotion require explicit owner authorization.
-- Last checkpoint: 2026-11-29T04:47:01+08:00; verify live refs and runs at resume.
+- Last checkpoint: 2026-11-29T05:36:07+08:00; verify live refs and runs at resume.
 - Instructions: [AGENTS.md](AGENTS.md), [G0–G7](docs/GATES.md), [release/recovery](docs/RELEASE.md).
-- Milestone: v0.7.0 performance + playbook alignment candidate, NOT PROMOTED.
+- Milestone: v0.8.0 Windows UI refinement candidate, NOT PROMOTED.
 
 ## Source of truth
 - Accepted baseline: **NONE**. The historical main commit
   `71b97e063bd6b9253cb3e888af050e645e84f1b7` (v0.5.0) is frozen, **not accepted**.
-- Integration: `develop`; v0.6.0 PR #7 merged at
-  `6427cfbbacf94ea9ad939eb15d531505ade44ee3`. No main updates or ref deletions.
-- Candidate branch: `feat/performance-latency`, [PR #8](https://github.com/villartadh/Local-Voice-Assistant/pull/8) retargeted to develop.
-  Historical tested head `88a20fc8accb535861a2a550d9420e8ad12624ad`, run
-  [46150718010](https://github.com/villartadh/Local-Voice-Assistant/actions/runs/46150718010), 5/5 PASS.
-  Alignment head `95cbf7c1d3dc3abc700259da8c97a596919e8a5b` produced
-  conflicting CI results (5/5 PASS vs 4/5 with native test timeout). A narrow
-  test-fixture correction requires a fresh gate; resolve live head/base and
-  run before merging. See [recovery checkpoint](docs/checkpoints/2026-11-29-v0.7-alignment-recovery.md).
-- Working-tree status at start: clean local tree at local SHA
-  `6468eedb6be5dd7e26b64e569db2931f5369fb24`, verified identical to alignment
-  remote tree `6de199a41be2c53ee85683fdebde4fdc2b461b47`; connector-published commit
-  IDs may differ from local commit IDs. Reconcile source trees before publication.
+- Integration: `develop`; v0.7.0 PR #8 merged at
+  `c14a106d5b0564b3be804d3a45c877ce5a4dd1ca` with tree
+  `95fb40e3ecdf16980115de968e2390d33dcf4702`, matching corrected PR run
+  [46188310757](https://github.com/villartadh/Local-Voice-Assistant/actions/runs/46188310757)
+  (5/5 PASS; manifest and installer bytes verified). Integrated push
+  [46191932079](https://github.com/villartadh/Local-Voice-Assistant/actions/runs/46191932079)
+  requires final status/package reconciliation. [Integration checkpoint](docs/checkpoints/2026-11-29-v0.7-integrated.md).
+- Candidate branch: `feat/windows-ui-refinement` based on the exact integrated
+  tree above; resolve live PR head/base and CI before integration.
+- Local working tree at start: `c36692229254feb7e95b73c4581ee90455b1b80b`
+  matches the integrated remote tree. Connector commit IDs may differ; verify
+  exact tree equivalence before publication.
 - Protected behavior: local loopback AI, explicit sensitive-tool consent,
   bounded transient audio/screen/diagnostics, cancellation, ordered speech,
   settings backup preserving previous bytes, revision-safe SQLite, text fallback.
@@ -51,29 +50,34 @@
 - v0.6.0: LDC structural journal, privacy-safe ZIP, validated settings recovery,
   service probes and checksum-verifiable developer gates. PR #7 integrated.
 - v0.7.0: hardware profiles, bounded Whisper cache and TTS, actual playback
-  signals and latency; historical 5/5 CI pass on pre-alignment head.
+  signals and latency; corrected 5/5 PR gate and integrated into develop.
+- v0.8.0: work-area-aware orb and Settings geometry, compact layout, keyboard
+  navigation, safer consent focus, reduced-motion/high-contrast handling;
+  new portable geometry and synthetic browser DPI regression fixtures.
 - Playbook migration: dedicated develop, standardized handoff, gate mapping,
   candidate manifest/checksum generation and rollback policy.
 - [Prior handoff and detailed history](docs/handoff-history/2026-11-29-pre-alignment.md).
   [Verified CI and artifact ledger](docs/checkpoints/2026-11-29-v0.6-v0.7.md).
 
 ## Outstanding work
-1. Fresh gate on PR #8 after alignment and retarget to develop. Confirm all five
-   jobs on exact head/appropriate merge tree, artifact manifest correctness,
-   no conflicts, then integrate only into develop.
-2. **Completed:** approved [active ruleset #28307741](https://github.com/villartadh/Local-Voice-Assistant/rules/28307741) protects main/develop with required PRs, all five checks, no force push or deletion, and no bypass actors. No required human code-review count; the procedural fresh exact-base/head gate still applies.
-3. v0.8.0 Windows UI refinement, scalable Settings/orb, keyboard/accessibility
-   and 100/125/150% display checks; regressions required.
+1. Reconcile v0.7 integrated push and fresh v0.8 exact head/base CI on
+   `feat/windows-ui-refinement`. Verify all five required jobs and the
+   Windows installer manifest, smoke and download checksums before merging.
+2. **Completed:** [active ruleset #28307741](https://github.com/villartadh/Local-Voice-Assistant/rules/28307741)
+   protects main/develop with PRs, all five checks, no force push or deletion,
+   no bypass; exact-base/head review remains required.
+3. Real Windows 11 display scaling and accessibility verification: 100/125/150%,
+   taskbar locations, multiple monitors, permission details and keyboard.
 4. v0.9 pilot; Windows real models, microphone, hotkeys, privacy, performance,
    upgrade/rollback. PDF/DOCX import and multilingual refinement later.
 
 ## Gate ledger
-Historical exact candidate results: [checkpoint evidence](docs/checkpoints/2026-11-29-v0.6-v0.7.md).
-Local targeted on alignment recovery: 25 JS tests PASS, TypeScript/Vite build
-PASS, clean diff check. Fresh hosted G0–G6 pending on the corrected candidate.
-Historical package bytes and alignment manifest independently verified; the
-competing failure prevents treating the alignment head as a current green gate.
-Local native Rust toolchain unavailable; no fresh local native test claimed.
+Verified v0.7 integration: [checkpoint evidence](docs/checkpoints/2026-11-29-v0.7-integrated.md).
+v0.8 local: 25 JS tests PASS, TypeScript/Vite build PASS; 27 Playwright cases
+discovered (8 new). Local Chromium launcher fails because its actual binary
+is missing, Windows/Rust native toolchains unavailable. No fresh browser or
+Rust PASS claimed locally; hosted full gate required. Synthetic browser DPR
+fixtures and physical-pixel math do not prove Windows native DPI UAT.
 G7: PENDING HUMAN. [Gate definitions and commands](docs/GATES.md).
 Local targeted: `npm test && npm run build`; developer full:
 `node scripts/gate.mjs --profile full`.
@@ -96,13 +100,11 @@ Use exact candidate SHA and executable SHA-256; individual scenario records requ
   durable verified archive and owner approval.
 
 ## Resume here
-1. Fetch current PR #8 metadata and exact head SHA, then its GitHub Actions runs:
-   [PR #8 checks](https://github.com/villartadh/Local-Voice-Assistant/pull/8/checks).
-   A draft or wrong-base PR is not ready to integrate. Mark ready only after
-   reviewed diff; the new gate includes ready-for-review/retarget triggers.
-2. Inspect five expected jobs and candidate artifact with manifest/checksum.
-   If a job fails, diagnose first failure and patch narrowly on candidate
-   branch. If queued/running, preserve checkpoint and check again.
-3. Merge into develop only on matching fresh green evidence, then verify the
-   resulting integrated commit and continue v0.8 work; stop at human UAT or
-   release authorization boundary. Never merge routine work into main.
+1. Read live PR for `feat/windows-ui-refinement` into develop; verify the
+   exact parent, head/tree and the five expected GitHub Actions jobs.
+2. Confirm synthetic browser display evidence and Windows installer artifacts
+   from the same run. If errors, diagnose first failure and patch narrowly;
+   if pending, resume checking on the unchanged head.
+3. Merge into develop only on exact fresh green evidence; verify the resulting
+   integrated commit before continuing v0.9. No routine work into main.
+4. Stop at real-device UAT or release authorization boundaries.

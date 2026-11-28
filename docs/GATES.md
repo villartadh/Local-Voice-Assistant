@@ -43,4 +43,5 @@ Use the checkpoint ledger for actual run/PR/artifact IDs and results.
 - [Pre-alignment history](handoff-history/2026-11-29-pre-alignment.md)
 - [Verified v0.6.0 / v0.7.0 historical candidates](checkpoints/2026-11-29-v0.6-v0.7.md)
 - [Alignment recovery, protection and byte verification](checkpoints/2026-11-29-v0.7-alignment-recovery.md)
+- [v0.7 integrated exact-tree and candidate evidence](checkpoints/2026-11-29-v0.7-integrated.md)
 - [UAT](UAT.md) remains PENDING HUMAN; no baseline accepted.

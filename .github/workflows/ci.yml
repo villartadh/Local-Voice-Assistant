@@ -40,6 +40,13 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: npx playwright test
+      - name: Upload synthetic browser display evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-display-preview-evidence
+          path: test-results/**/*.png
+          if-no-files-found: warn
   windows-desktop:
     runs-on: windows-latest
     env:

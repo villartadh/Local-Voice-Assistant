@@ -105,6 +105,7 @@ pub fn performance_policy(profile: &str) -> Option<PerformancePolicy> {
     })
 }
 pub mod recovery;
+pub mod window_layout;
 pub fn load_config(path: &Path) -> Result<Config> { recovery::load(path) }
 pub fn save_config(path: &Path, cfg: &Config) -> Result<()> { recovery::save(path, cfg) }
 pub fn client() -> Result<Client> {
