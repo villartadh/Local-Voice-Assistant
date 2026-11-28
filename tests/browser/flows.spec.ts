@@ -134,3 +134,37 @@ test('recording safety timeout discards audio and late release does not submit',
  await page.keyboard.down('Space');await page.keyboard.up('Space');
  await expect(page.getByText('Demo voice input')).toBeVisible();
 });
+
+
+async function requestDemoAction(page:import('@playwright/test').Page){
+ await page.getByRole('textbox',{name:'Type a message'}).fill('Test desktop action');
+ await page.getByRole('button',{name:'Send message'}).click();
+ await expect(page.getByRole('dialog',{name:'Approve local action'})).toBeVisible();
+}
+test('desktop approval denies and allows only the displayed action in preview',async({page})=>{
+ await page.goto('/?demoTool=clipboard');
+ await requestDemoAction(page);
+ await page.getByRole('button',{name:'Deny',exact:true}).click();
+ await expect(page.getByText('Read clipboard: Not completed')).toBeVisible();
+ await expect(page.getByText('Simulated action declined.',{exact:false})).toBeVisible();
+ await requestDemoAction(page);
+ await page.getByRole('button',{name:'Allow once'}).click();
+ await expect(page.getByText('Read clipboard: Completed')).toBeVisible();
+ await expect(page.getByText('Simulated action approved.',{exact:false})).toBeVisible();
+ await expect(page.getByRole('dialog',{name:'Approve local action'})).toHaveCount(0);
+});
+test('exact URL approval can be cancelled with no completed action',async({page})=>{
+ await page.goto('/?demoTool=url');
+ await requestDemoAction(page);
+ await expect(page.getByText('Exact destination: https://example.org/',{exact:false})).toBeVisible();
+ await page.getByRole('button',{name:'Stop',exact:true}).click();
+ await expect(page.getByRole('dialog',{name:'Approve local action'})).toHaveCount(0);
+ await expect(page.getByText('Open website: Completed')).toHaveCount(0);
+});
+test('expired approval closes without a completed action',async({page})=>{
+ await page.goto('/?demoTool=expired');
+ await requestDemoAction(page);
+ await expect(page.getByText('Simulated approval expired.',{exact:false})).toBeVisible();
+ await expect(page.getByText('Read clipboard: Not completed')).toBeVisible();
+ await expect(page.getByRole('dialog',{name:'Approve local action'})).toHaveCount(0);
+});

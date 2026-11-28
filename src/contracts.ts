@@ -25,6 +25,7 @@ export function selectableLocalModels(models:string[]):string[] {
 }
 export type VoiceEvent={turn:number;kind:string;data:unknown};
 export type Approval={nonce:number;tool:string;description:string};
+export type ToolOutcome={name:string;status:'completed'|'not_completed'};
 export const defaultConfig:Config={
  whisper_model:'',language:'auto',microphone_name:'',hotkey_profile:'ctrl-alt-z-x',ollama_url:'http://127.0.0.1:11434',chat_model:'qwen3:4b',embedding_model:'nomic-embed-text',
  vision_model:'llava',tts_url:'http://127.0.0.1:8000',voice:'default',tts_enabled:true,
@@ -32,8 +33,8 @@ export const defaultConfig:Config={
  tools:{current_time:true,search_knowledge:true,read_clipboard:false,take_screenshot:false,open_url:false,running_apps:false},allow_browser:false
 };
 export type Phase='idle'|'starting'|'listening'|'processing'|'thinking'|'speaking'|'error';
-export type Turn={id:number;phase:Phase;user:string;answer:string;error:string;warning:string;tool:string;approval:Approval|null;done:boolean};
-export const emptyTurn=(id=0):Turn=>({id,phase:'idle',user:'',answer:'',error:'',warning:'',tool:'',approval:null,done:false});
+export type Turn={id:number;phase:Phase;user:string;answer:string;error:string;warning:string;tool:string;toolOutcome:ToolOutcome|null;approval:Approval|null;done:boolean};
+export const emptyTurn=(id=0):Turn=>({id,phase:'idle',user:'',answer:'',error:'',warning:'',tool:'',toolOutcome:null,approval:null,done:false});
 export function applyEvent(state:Turn,event:VoiceEvent):Turn{
  if(event.turn<state.id)return state;
  if(event.kind==='reset')return emptyTurn(event.turn);
@@ -42,11 +43,12 @@ export function applyEvent(state:Turn,event:VoiceEvent):Turn{
  case 'state':return {...next,phase:event.data as Phase};
  case 'user':return {...next,user:String(event.data)};
  case 'token':return {...next,answer:next.answer+String(event.data)};
- case 'error':return {...next,error:String(event.data),phase:'error',done:true,approval:null};
+ case 'error':return {...next,error:String(event.data),phase:'error',done:true,tool:'',approval:null};
  case 'warning':return {...next,warning:String(event.data)};
- case 'tool':return {...next,tool:String(event.data)};
+ case 'tool':return {...next,tool:String(event.data),toolOutcome:null};
+ case 'tool_result':return {...next,tool:'',toolOutcome:event.data as ToolOutcome};
  case 'approval':return {...next,approval:event.data as Approval};
- case 'approval_closed':return {...next,approval:null};
+ case 'approval_closed':return next.approval?.nonce===event.data?{...next,approval:null}:next;
  case 'done':return {...next,done:true,tool:'',approval:null,phase:'idle'};
  default:return next;
  }

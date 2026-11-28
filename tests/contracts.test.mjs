@@ -55,3 +55,17 @@ test('recording startup and timeout events preserve the latest turn',()=>{
  const fresh=applyEvent(state,{turn:5,kind:'reset',data:null});
  assert.equal(applyEvent(fresh,{turn:4,kind:'state',data:'listening'}),fresh);
 });
+
+
+test('approval close must match nonce and outcomes never cross turns',()=>{
+ let s=applyEvent(emptyTurn(7),{turn:7,kind:'approval',data:{nonce:21,tool:'open_url',description:'Open?'}});
+ s=applyEvent(s,{turn:7,kind:'approval_closed',data:20});
+ assert.equal(s.approval.nonce,21);
+ s=applyEvent(s,{turn:7,kind:'approval_closed',data:21});
+ assert.equal(s.approval,null);
+ s=applyEvent(s,{turn:7,kind:'tool_result',data:{name:'open_url',status:'not_completed'}});
+ assert.equal(s.toolOutcome.status,'not_completed');
+ const fresh=applyEvent(s,{turn:8,kind:'reset',data:null});
+ assert.equal(applyEvent(fresh,{turn:7,kind:'tool_result',data:{name:'open_url',status:'completed'}}),fresh);
+ assert.equal(fresh.toolOutcome,null);
+});

@@ -175,14 +175,96 @@ pub fn tool_defs(cfg: &Config) -> Vec<Value> {
         ),
     ];
     specs.into_iter().filter(|(name,_,_,_)|cfg.enabled(name)).map(|(name,description,properties,required)|
-        json!({"type":"function","function":{"name":name,"description":description,"parameters":{"type":"object","properties":properties,"required":required}}})).collect()
+        json!({"type":"function","function":{"name":name,"description":description,"parameters":{"type":"object","properties":properties,"required":required,"additionalProperties":false}}})).collect()
+}
+// Treat all model tool calls as untrusted data, even if a JSON schema was sent.
+#[derive(Debug, PartialEq, Eq)]
+pub enum ToolIntent {
+    CurrentTime,
+    SearchKnowledge(String),
+    ReadClipboard,
+    TakeScreenshot(String),
+    OpenUrl(String),
+    RunningApps,
+}
+pub fn known_tool_name(name: &str) -> Option<&'static str> {
+    match name {
+        "current_time" => Some("current_time"),
+        "search_knowledge" => Some("search_knowledge"),
+        "read_clipboard" => Some("read_clipboard"),
+        "take_screenshot" => Some("take_screenshot"),
+        "open_url" => Some("open_url"),
+        "running_apps" => Some("running_apps"),
+        _ => None,
+    }
+}
+impl ToolIntent {
+    pub fn name(&self) -> &'static str {
+        match self {
+            Self::CurrentTime => "current_time",
+            Self::SearchKnowledge(_) => "search_knowledge",
+            Self::ReadClipboard => "read_clipboard",
+            Self::TakeScreenshot(_) => "take_screenshot",
+            Self::OpenUrl(_) => "open_url",
+            Self::RunningApps => "running_apps",
+        }
+    }
+    pub fn approval_description(&self) -> Option<String> {
+        match self {
+            Self::ReadClipboard => Some("Read clipboard text into the local AI model?".into()),
+            Self::RunningApps => Some("List visible application process names (not window titles) for the local model?".into()),
+            Self::TakeScreenshot(question) => Some(format!("Capture your primary display and analyze it locally?\nRequested analysis: {question}")),
+            Self::OpenUrl(url) => Some(format!("Open this website in your browser? Your browser may contact an external service.\nExact destination: {url}")),
+            _ => None,
+        }
+    }
+}
+pub fn parse_tool_intent(call: &Value) -> Result<ToolIntent> {
+    let function = call.get("function").and_then(Value::as_object).context("Invalid tool function")?;
+    let name = function.get("name").and_then(Value::as_str).and_then(known_tool_name).context("Unknown tool")?;
+    let raw = function.get("arguments").cloned().unwrap_or(json!({}));
+    let args = match raw {
+        Value::String(s) => {
+            if s.len() > 16384 { bail!("Tool arguments exceed size limit"); }
+            serde_json::from_str::<Value>(&s).context("Invalid tool argument JSON")?
+        }
+        other => other,
+    };
+    let args = args.as_object().context("Tool arguments must be a JSON object")?;
+    let expect_empty = || -> Result<()> {
+        if !args.is_empty() { bail!("Unexpected tool arguments"); }
+        Ok(())
+    };
+    let arg = |key: &str, max: usize| -> Result<String> {
+        if args.len() != 1 { bail!("Expected exactly one tool argument"); }
+        let value = args.get(key).and_then(Value::as_str).context("Missing or invalid tool argument")?;
+        if value.trim().is_empty() || value.len() > max || value.chars().any(|c| c.is_control() && !matches!(c, '\n' | '\r' | '\t')) {
+            bail!("Tool argument is empty, oversized, or invalid");
+        }
+        Ok(value.into())
+    };
+    Ok(match name {
+        "current_time" => { expect_empty()?; ToolIntent::CurrentTime }
+        "read_clipboard" => { expect_empty()?; ToolIntent::ReadClipboard }
+        "running_apps" => { expect_empty()?; ToolIntent::RunningApps }
+        "search_knowledge" => ToolIntent::SearchKnowledge(arg("query", 8000)?),
+        "take_screenshot" => ToolIntent::TakeScreenshot(arg("question", 1000)?),
+        "open_url" => ToolIntent::OpenUrl(validate_browser_url(&arg("url", 2048)?)?),
+        _ => bail!("Unknown tool"),
+    })
 }
 pub fn validate_browser_url(raw: &str) -> Result<String> {
+    let lower = raw.to_ascii_lowercase();
+    if raw.len() > 2048 || raw.chars().any(|c| c.is_whitespace() || c.is_control())
+        || !(lower.starts_with("https://") || lower.starts_with("http://")) {
+        bail!("Only explicit HTTP(S) URLs without whitespace are allowed");
+    }
     let u = url::Url::parse(raw)?;
     if !matches!(u.scheme(), "https" | "http")
         || u.host().is_none()
         || !u.username().is_empty()
         || u.password().is_some()
+        || u.as_str().len() > 2048
     {
         bail!("Only HTTP(S) destinations without credentials are allowed");
     }
@@ -435,6 +517,38 @@ mod tests {
         config.hotkey_profile = "ctrl-alt-z-x".into();
         config.microphone_name = "invalid\nname".into();
         assert!(config.validate().is_err());
+    }
+    fn call(name: &str, arguments: Value) -> Value {
+        json!({"function":{"name":name,"arguments":arguments}})
+    }
+    #[test]
+    fn strict_tool_intents_and_approval() {
+        assert_eq!(parse_tool_intent(&call("current_time", json!({}))).unwrap(), ToolIntent::CurrentTime);
+        assert_eq!(parse_tool_intent(&call("search_knowledge", json!("{\"query\":\"notes\"}"))).unwrap(), ToolIntent::SearchKnowledge("notes".into()));
+        let url = parse_tool_intent(&call("open_url", json!({"url":"https://example.org"}))).unwrap();
+        assert_eq!(url, ToolIntent::OpenUrl("https://example.org/".into()));
+        assert!(url.approval_description().unwrap().contains("https://example.org/"));
+        assert!(parse_tool_intent(&call("read_clipboard", json!({}))).unwrap().approval_description().is_some());
+        assert!(ToolIntent::CurrentTime.approval_description().is_none());
+        for bad in [
+            call("launch_shell", json!({})),
+            call("read_clipboard", json!({"command":"hidden"})),
+            call("current_time", json!([])),
+            call("take_screenshot", json!({"question":"", "target":"all"})),
+            call("take_screenshot", json!({"question":"x".repeat(1001)})),
+            call("search_knowledge", json!({"query":42})),
+            call("open_url", json!({"url":"file:///C:/secret"})),
+            call("open_url", json!({"url":"https://example.org\n@elsewhere.org"})),
+            call("open_url", json!({"url":"https://user:pw@example.org/"})),
+        ] { assert!(parse_tool_intent(&bad).is_err(), "{bad}"); }
+    }
+    #[test]
+    fn tool_schema_excludes_disabled_tools_and_extra_parameters() {
+        let cfg = Config::default();
+        let defs = tool_defs(&cfg);
+        assert_eq!(defs.len(), 2);
+        assert!(defs.iter().all(|d| d.pointer("/function/parameters/additionalProperties") == Some(&json!(false))));
+        assert!(!defs.iter().any(|d| d.pointer("/function/name") == Some(&json!("read_clipboard"))));
     }
     #[test]
     fn loopback_only() {
