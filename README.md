@@ -1,5 +1,5 @@
 # Local Voice Assistant
-**v0.1.1 · Engineering candidate · Windows-first · NOT production accepted**
+**v0.1.1 · Engineering candidate · Windows 11 x64 priority · NOT production accepted**
 
 A privacy-first local desktop voice assistant built with Tauri 2, Rust, React 19, whisper-rs, cpal, Ollama, and an OpenAI-compatible local Chatterbox TTS endpoint.
 
@@ -12,7 +12,7 @@ A privacy-first local desktop voice assistant built with Tauri 2, Rust, React 19
 - Local SQLite knowledge management: text/file ingestion, vector search, source list/delete.
 - Memory is short-lived (last six completed text turns) and clears on restart or Clear conversation.
 - Loopback-only service endpoints, no network access from model code except configured local HTTP servers. Opening an approved external website is a separate opt-in.
-- Diagnostics, unit tests, local mock API integration, preview workflow tests, and Windows installer CI.
+- Diagnostics, unit tests, local mock API integration, preview workflow tests, and Windows installer CI including automated clean install, first-run native window, and silent uninstall checks on a disposable Windows runner.
 
 ## Preview
 
@@ -40,7 +40,10 @@ npx playwright test
 cargo test --locked --manifest-path src-tauri/Cargo.toml
 node scripts/gate.mjs --browser --native
 ```
-The web UI can be opened via `npm run dev` for design review; it is explicitly labeled preview and does not implement actual voice/AI flows. Native Windows, macOS and Linux permissions/recording/playback must be tested on their real platforms. macOS and Linux adapters are preliminary, with Linux screen capture unavailable in this candidate.
+The web UI can be opened via `npm run dev` for design review; it is explicitly labeled preview and does not implement actual voice/AI flows. Windows 11 x64 is the current release target: native microphone, real models, playback, hotkeys, privacy, and device UAT remain required. Other native platform acceptance is deferred; portable core regressions remain active. macOS and Linux adapters are preliminary, with Linux screen capture unavailable in this candidate.
+
+## Windows installer candidate
+GitHub Actions run [46132768031](https://github.com/villartadh/Local-Voice-Assistant/actions/runs/46132768031) produced the first v0.1.1 NSIS installer. It is unsigned and requires local model services; automated runner checks are not Windows 11 hardware acceptance. Download the build artifact, extract the setup executable, install it and follow Settings → Setup.
 
 ## Limits
 - Full model weights, native installer and model services are not bundled in source.

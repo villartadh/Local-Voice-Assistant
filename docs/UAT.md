@@ -1,5 +1,5 @@
 # Real device acceptance (not passed yet)
-Run all cases against the precise packaged version, Windows 11 and real local model services. Record version, model identifiers, hardware, DPI and pass/fail/blocked. Redact sensitive data in screenshots/evidence.
+Primary release gate: run all cases against the precise packaged version, Windows 11 x64 and real local model services. CI installer smoke verifies package integrity, x64 payload, version, native Settings window, startup liveness, and uninstall on a disposable Windows runner. It does not count as Windows 11 client UAT. Record version, model identifiers, hardware, DPI and pass/fail/blocked. Redact sensitive data in screenshots/evidence.
 
 - [ ] Clean install and uninstall; verify source adapter and installer version.
 - [ ] First launch opens Setup; save local settings, check service readiness, close Settings, and relaunch without auto-opening it. Test corrupt config recovery and text-only setup.

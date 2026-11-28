@@ -54,6 +54,16 @@ jobs:
         run: ./scripts/prepare-windows-build.ps1
       - run: cargo test --locked --manifest-path src-tauri/Cargo.toml
       - run: npm run tauri -- build --bundles nsis
+      - name: Verify installed Windows application
+        shell: pwsh
+        run: ./scripts/test-windows-installer.ps1
+      - name: Upload Windows installer smoke evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-installer-smoke-evidence
+          path: evidence/windows-installer-smoke.json
+          if-no-files-found: warn
       - uses: actions/upload-artifact@v4
         with:
           name: local-voice-assistant-windows-candidate
