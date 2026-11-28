@@ -7,7 +7,10 @@ Primary release gate: run all cases against the precise packaged version, Window
 - [ ] In the packaged setup console, decline all downloads and verify no files created. Approve Whisper once, verify SHA-256, retry and verify reuse. Existing invalid file must remain unchanged; interrupted download must not become a valid final model.
 - [ ] Missing Ollama, stopped Ollama, existing model, custom endpoint, restricted PowerShell policy, and optional embedding/vision downloads; confirm no automatic service start or system-policy change.
 - [ ] Routine launch with no taskbar main window; tray Settings and Show assistant.
-- [ ] Ctrl+Alt+Z press/release across applications; no stuck capture after key release.
+- [ ] Default Ctrl+Alt+Z / Ctrl+Alt+X and alternate Ctrl+Alt+F9 / Ctrl+Alt+F10 profiles; save, quit/restart, verify actual registration, conflict status and fallback to on-screen input.
+- [ ] Hold/release across applications, repeat keydown, mixed keyboard/on-screen input, late release, on-screen blur/pointer cancel. Only matched release submits; loss of release for 60 seconds discards audio, clears listening state and never submits; release before retry.
+- [ ] Refresh inputs without recording; system-default, named USB microphone, unavailable/duplicate names, device permission denied and unplug during capture; explicit failures without silent fallback. Test startup timeout with a faulty/slow driver; ensure only one capture worker.
+- [ ] Cancel during Whisper inference; confirm stale output is ignored and new inference waits for previous blocking inference to return.
 - [ ] On-screen microphone; no audio written to disk; disable microphone permission and recover gracefully.
 - [ ] Whisper recognition in English and attempted Filipino/Cebuano; check language choice.
 - [ ] Ollama responsive; missing model, stopped service and restart recovery.

@@ -3,7 +3,7 @@
 Windows 11 x64 is the primary release target for this milestone. Windows-first offline desktop assistant using Tauri 2 + Rust + React. Preserve user-facing phases, explicit permission prompts, loopback-only endpoints, short-lived conversation history, ordered reply playback, local SQLite knowledge, and text fallback. Preserve macOS/Linux platform adapters and core regressions, but defer native packaging and device acceptance on those platforms.
 
 ## Candidate identity
-- Version: 0.2.0 (Windows local model provisioning candidate; no accepted baseline).
+- Version: 0.3.0 (Windows voice reliability candidate; no accepted baseline).
 - Repository: villartadh/Local-Voice-Assistant (public; source initially published at 5402243; Windows build fix merged at f6a928b; installer smoke merged at 0cfbc4a).
 - Evidence: docs/ENGINEERING-v0.1.1.md; previous candidate remains in Git history and separate source archive.
 - Development environment: Node 24, Rust stable; Linux UI/core test environment. Real user Windows 11 hardware acceptance is separate.
@@ -14,8 +14,8 @@ Windows 11 x64 is the primary release target for this milestone. Windows-first o
 2. First CI run 46132219804: browser and all three core matrix jobs passed; Windows native compilation failed because bundled Linux Whisper bindings were forced. The fix/windows-whisper-bindgen branch removes that flag and adds a Windows compiler/header preflight. Corrected PR #1 passed all five jobs in run 46132768031, including Windows native tests, NSIS packaging and artifact upload; merged into main. No release promoted.
 3. Verified unsigned Windows v0.1.1 installer from run 46132768031 (artifact 15258756221, SHA-256 of ZIP 3cb9f3683bd4f81fb35f8fda9360ea46e7a1d1066bc7ad77bc700c043895677e). New Windows installer smoke gate tests installed x64 binary, initial Settings window and uninstall on an isolated Actions runner; real Windows 11 UAT remains pending.
 4. PR #2 installer smoke passed all five jobs in run 46133749291 (seven installer checks); merged at 0cfbc4a. Windows 11 real-device acceptance remains pending.
-5. v0.2.0 implements draft-only model discovery, explicit selection, fixed packaged script launcher, pinned Whisper SHA-256 download with no overwrite, offline probe, and model-choice preview tests. New resource and offline-probe checks are included in Windows installer smoke. No automatic service install/start. Local frontend unit tests/build pass; local browser and Rust runtimes unavailable in this session, GitHub Actions remains the gate for browser/native verification.
-6. Next milestone v0.3.0: dynamic shortcuts, reliable capture and device selection, cancellation/recovery, low-resource latency benchmarks.
+5. v0.2.0 provisioning PR #3 passed all five CI jobs in run 46139066502 and merged at af7fdf52043bb13cc17f4c948d809d4b511e1e28. Unsigned installer artifact 15261606888, ZIP digest ca6b1469c764ca47d2b53f243afc9a6c7cc2f61f0546f1bfbe9fdd24623f9ba4; smoke evidence artifact 15261477427. Real-device UAT remains pending.
+6. v0.3.0 adds microphone enumeration and explicit selection, restart-required alternate shortcut profile and registration report, capture ownership, bounded startup/capture time, fail-closed cancellation and single inference slot. Frontend contract tests/build pass; browser and native CI verification required. Physical microphone tests and measured latency on Ryzen 7 5700G/16 GB/GTX 1050 Ti remain pending. Next v0.4.0: harden Windows desktop tool adapters, approvals and regression tests.
 7. Extend LDC using the existing project handoff discipline: sanitized sessions, diagnostics, targeted/full gates, immutable evidence manifests, checksums, archive/support ZIP, protected accepted baseline.
 8. Expand tool adapter tests, PDF/DOCX import, multilingual speech, macOS/Linux manual acceptance.
 

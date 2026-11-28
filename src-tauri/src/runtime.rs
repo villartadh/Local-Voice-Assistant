@@ -13,13 +13,54 @@ use tauri::menu::{Menu, MenuItem};
 use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, State, WindowEvent};
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
-use tokio::sync::{mpsc, oneshot, watch};
+use tokio::sync::{mpsc, oneshot, watch, Semaphore};
 use voice_core::{Config, Message};
+
+#[derive(Copy, Clone, PartialEq, Eq, Debug)]
+enum CaptureSource { Global, Manual }
+
+struct PendingCapture {
+    stop: std::sync::mpsc::Sender<audio::Control>,
+    source: CaptureSource,
+    stopping: bool,
+}
+impl PendingCapture {
+    fn finish(&mut self, source: CaptureSource) -> bool {
+        if self.source != source || self.stopping { return false; }
+        self.stopping = true;
+        let _ = self.stop.send(audio::Control::Finish);
+        true
+    }
+}
+
+#[derive(Clone, Serialize)]
+struct HotkeyStatus {
+    profile: String,
+    talk: String,
+    dismiss: String,
+    talk_registered: bool,
+    dismiss_registered: bool,
+}
+impl HotkeyStatus {
+    fn new(profile: &str) -> Self {
+        let (talk, dismiss) = if profile == "ctrl-alt-f9-f10" {
+            ("Ctrl+Alt+F9", "Ctrl+Alt+F10")
+        } else { ("Ctrl+Alt+Z", "Ctrl+Alt+X") };
+        Self { profile: profile.into(), talk: talk.into(), dismiss: dismiss.into(), talk_registered: false, dismiss_registered: false }
+    }
+}
+fn shortcut_pair(profile: &str) -> (Shortcut, Shortcut) {
+    let (talk, dismiss) = if profile == "ctrl-alt-f9-f10" {
+        (Code::F9, Code::F10)
+    } else { (Code::KeyZ, Code::KeyX) };
+    let modifiers = Some(Modifiers::CONTROL | Modifiers::ALT);
+    (Shortcut::new(modifiers, talk), Shortcut::new(modifiers, dismiss))
+}
 
 #[derive(Default)]
 struct Active {
     id: u64,
-    capture: Option<audio::Capture>,
+    capture: Option<PendingCapture>,
     cancel: Option<watch::Sender<bool>>,
 }
 #[derive(Clone)]
@@ -34,6 +75,9 @@ struct Shared {
     history: Mutex<Vec<Message>>,
     approval: Mutex<Option<(u64, u64, oneshot::Sender<bool>)>>,
     nonce: AtomicU64,
+    global_held: AtomicBool,
+    hotkeys: Mutex<HotkeyStatus>,
+    transcription_slots: Arc<Semaphore>,
 }
 #[derive(Clone, Serialize)]
 struct Event {
@@ -81,6 +125,7 @@ fn show_settings(app: &AppHandle) {
 }
 impl Engine {
     fn new(config: Config, config_path: PathBuf, db_path: PathBuf, setup_required: bool) -> Self {
+        let hotkeys = HotkeyStatus::new(&config.hotkey_profile);
         Self(Arc::new(Shared {
             config: Mutex::new(config),
             config_path,
@@ -91,6 +136,9 @@ impl Engine {
             history: Mutex::new(vec![]),
             approval: Mutex::new(None),
             nonce: AtomicU64::new(0),
+            global_held: AtomicBool::new(false),
+            hotkeys: Mutex::new(hotkeys),
+            transcription_slots: Arc::new(Semaphore::new(1)),
         }))
     }
     fn cfg(&self) -> Config {
@@ -101,7 +149,7 @@ impl Engine {
             let _ = c.send(true);
         }
         if let Some(c) = active.capture.take() {
-            let _ = c.stop.send(());
+            let _ = c.stop.send(audio::Control::Cancel);
         }
         active.id = self.0.sequence.fetch_add(1, Ordering::SeqCst) + 1;
         self.0.approval.lock().unwrap().take();
@@ -130,50 +178,96 @@ impl Engine {
     fn is_current(&self, id: u64) -> bool {
         self.0.active.lock().unwrap().id == id
     }
-    fn start_capture(&self, app: &AppHandle) {
-        let id = {
+    fn start_capture(&self, app: &AppHandle, source: CaptureSource) {
+        let cfg = self.cfg();
+        let (id, rx, capture) = {
             let mut active = self.0.active.lock().unwrap();
             if active.capture.is_some() {
                 return;
             }
             let id = self.reset_locked(&mut active);
-            let (cancel, _) = watch::channel(false);
+            let (cancel, rx) = watch::channel(false);
             active.cancel = Some(cancel);
-            active.capture = Some(audio::record());
-            id
+            // Refuse to open the microphone until speech recognition is configured.
+            let capture = if cfg.whisper_model.is_empty() || !std::path::Path::new(&cfg.whisper_model).is_file() {
+                Err(anyhow!("Select a downloaded Whisper model in Settings before recording; text chat remains available"))
+            } else {
+                audio::record(cfg.microphone_name.clone())
+            };
+            if let Ok(capture) = &capture {
+                active.capture = Some(PendingCapture { stop: capture.stop.clone(), source, stopping: false });
+            }
+            (id, rx, capture)
         };
         send(app, id, "reset", json!(null));
         show_orb(app);
-        status(app, id, "listening");
-    }
-    fn stop_capture(&self, app: &AppHandle) {
-        let (id, capture, rx) = {
-            let mut a = self.0.active.lock().unwrap();
-            let Some(capture) = a.capture.take() else {
+        let capture = match capture {
+            Ok(capture) => capture,
+            Err(e) => {
+                send(app, id, "error", json!(e.to_string()));
                 return;
-            };
-            let Some(cancel) = a.cancel.as_ref() else {
-                return;
-            };
-            (a.id, capture, cancel.subscribe())
+            }
         };
-        let _ = capture.stop.send(());
-        status(app, id, "processing");
+        status(app, id, "starting");
         let engine = self.clone();
         let app = app.clone();
         tauri::async_runtime::spawn(async move {
-            let cfg = engine.cfg();
             let work = async {
-                let audio = capture.result.await??;
+                let audio::Capture { stop, started, result } = capture;
+                // If a driver hangs opening a stream, abandon this turn after ten
+                // seconds. A single worker slot prevents multiplying hung threads.
+                match tokio::time::timeout(std::time::Duration::from_secs(10), started).await {
+                    Ok(Ok(())) => {
+                        let a = engine.0.active.lock().unwrap();
+                        if a.id == id && a.capture.as_ref().is_some_and(|c| !c.stopping) {
+                            status(&app, id, "listening");
+                        }
+                    }
+                    Ok(Err(_)) => {} // Worker failed before readiness; read its error below.
+                    Err(_) => {
+                        let _ = stop.send(audio::Control::Cancel);
+                        engine.clear_capture(id);
+                        bail!("Microphone did not open within 10 seconds; reconnect it and retry");
+                    }
+                }
+                let completed = result.await;
+                engine.clear_capture(id);
+                let audio = completed??;
+                status(&app, id, "processing");
                 let model = cfg.whisper_model.clone();
                 let lang = cfg.language.clone();
-                let text =
-                    tokio::task::spawn_blocking(move || audio::transcribe(audio, &model, &lang))
-                        .await??;
+                // Blocking Whisper inference cannot be forcibly cancelled. Hold
+                // the permit inside it, including if the outer turn is cancelled.
+                let permit = engine.0.transcription_slots.clone().acquire_owned().await?;
+                let text = tokio::task::spawn_blocking(move || {
+                    let _permit = permit;
+                    audio::transcribe(audio, &model, &lang)
+                }).await??;
+                if !engine.is_current(id) { return Ok(()); }
                 engine.respond(&app, id, cfg, text).await
             };
             engine.with_cancel(&app, id, rx, work).await;
         });
+    }
+    fn clear_capture(&self, id: u64) {
+        let mut active = self.0.active.lock().unwrap();
+        if active.id == id { active.capture.take(); }
+    }
+    fn stop_capture(&self, app: &AppHandle, source: CaptureSource) {
+        let mut a = self.0.active.lock().unwrap();
+        let id = a.id;
+        if let Some(capture) = a.capture.as_mut() {
+            if capture.finish(source) {
+                status(app, id, "processing");
+            }
+        }
+    }
+    fn cancel_manual_capture(&self, app: &AppHandle) {
+        let mut active = self.0.active.lock().unwrap();
+        if active.capture.as_ref().is_some_and(|c| c.source == CaptureSource::Manual && !c.stopping) {
+            let id = self.reset_locked(&mut active);
+            send(app, id, "reset", json!(null));
+        }
     }
     fn send_text(&self, app: &AppHandle, text: String) -> Result<()> {
         let text = text.trim().to_owned();
@@ -200,7 +294,7 @@ impl Engine {
         if *cancel.borrow() {
             return;
         }
-        let result = tokio::select! {r=future=>r,_=cancel.changed()=>return};
+        let result = tokio::select! {biased; _=cancel.changed()=>return,r=future=>r};
         if self.is_current(id) {
             match result {
                 Ok(()) => send(app, id, "done", json!(null)),
@@ -488,11 +582,26 @@ fn set_config(state: State<'_, Engine>, config: Config) -> Result<(), String> {
 }
 #[tauri::command]
 fn start_recording(app: AppHandle, state: State<'_, Engine>) {
-    state.start_capture(&app);
+    state.start_capture(&app, CaptureSource::Manual);
 }
 #[tauri::command]
 fn stop_recording(app: AppHandle, state: State<'_, Engine>) {
-    state.stop_capture(&app);
+    state.stop_capture(&app, CaptureSource::Manual);
+}
+#[tauri::command]
+fn cancel_recording(app: AppHandle, state: State<'_, Engine>) {
+    state.cancel_manual_capture(&app);
+}
+#[tauri::command]
+fn get_hotkey_status(state: State<'_, Engine>) -> HotkeyStatus {
+    state.0.hotkeys.lock().unwrap().clone()
+}
+#[tauri::command]
+async fn list_input_devices(window: tauri::WebviewWindow) -> Result<audio::InputDevices, String> {
+    if window.label() != "settings" {
+        return Err("Microphone discovery is only available from Settings.".into());
+    }
+    tokio::task::spawn_blocking(audio::input_devices).await.map_err(err)?.map_err(err)
 }
 #[tauri::command]
 fn send_text(app: AppHandle, state: State<'_, Engine>, text: String) -> Result<(), String> {
@@ -638,17 +747,23 @@ fn launch_windows_model_setup(window: tauri::WebviewWindow) -> Result<(), String
     }
 }
 pub fn run() {
-    let talk = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::KeyZ);
-    let dismiss_key = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::KeyX);
     tauri::Builder::default()
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(move |app, shortcut, event| {
                     let engine = app.state::<Engine>();
+                    let (talk, dismiss_key) = shortcut_pair(&engine.0.hotkeys.lock().unwrap().profile);
                     if shortcut == &talk {
                         match event.state() {
-                            ShortcutState::Pressed => engine.start_capture(app),
-                            ShortcutState::Released => engine.stop_capture(app),
+                            ShortcutState::Pressed => {
+                                if !engine.0.global_held.swap(true, Ordering::SeqCst) {
+                                    engine.start_capture(app, CaptureSource::Global);
+                                }
+                            }
+                            ShortcutState::Released => {
+                                engine.0.global_held.store(false, Ordering::SeqCst);
+                                engine.stop_capture(app, CaptureSource::Global);
+                            }
                         }
                     } else if shortcut == &dismiss_key && event.state() == ShortcutState::Pressed {
                         engine.invalidate(app, true);
@@ -703,11 +818,20 @@ pub fn run() {
                     _ => {}
                 })
                 .build(app)?;
-            if let Err(e) = app.global_shortcut().register(talk) {
+            let engine = app.state::<Engine>();
+            let (talk, dismiss_key) = shortcut_pair(&engine.0.hotkeys.lock().unwrap().profile);
+            let talk_result = app.global_shortcut().register(talk);
+            let dismiss_result = app.global_shortcut().register(dismiss_key);
+            {
+                let mut status = engine.0.hotkeys.lock().unwrap();
+                status.talk_registered = talk_result.is_ok();
+                status.dismiss_registered = dismiss_result.is_ok();
+            }
+            if let Err(e) = talk_result {
                 eprintln!("Push-to-talk hotkey unavailable: {e}");
                 show_settings(app.handle());
             }
-            if let Err(e) = app.global_shortcut().register(dismiss_key) {
+            if let Err(e) = dismiss_result {
                 eprintln!("Dismiss hotkey unavailable: {e}");
             }
             if setup_required {
@@ -734,6 +858,9 @@ pub fn run() {
             set_config,
             start_recording,
             stop_recording,
+            cancel_recording,
+            list_input_devices,
+            get_hotkey_status,
             send_text,
             cancel_turn,
             dismiss,
@@ -749,4 +876,28 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("Voice Assistant failed to start");
+}
+
+
+#[cfg(test)]
+mod capture_tests {
+    use super::*;
+    #[test]
+    fn release_requires_matching_source_and_is_idempotent() {
+        let (stop, rx) = std::sync::mpsc::channel();
+        let mut capture = PendingCapture { stop, source: CaptureSource::Global, stopping: false };
+        assert!(!capture.finish(CaptureSource::Manual));
+        assert!(rx.try_recv().is_err());
+        assert!(capture.finish(CaptureSource::Global));
+        assert!(matches!(rx.try_recv(), Ok(audio::Control::Finish)));
+        assert!(!capture.finish(CaptureSource::Global));
+        assert!(rx.try_recv().is_err());
+    }
+    #[test]
+    fn shortcut_profiles_are_distinct() {
+        let (a, b) = shortcut_pair("ctrl-alt-z-x");
+        let (c, d) = shortcut_pair("ctrl-alt-f9-f10");
+        assert!(a != b && c != d && a != c && b != d);
+        assert_eq!(HotkeyStatus::new("ctrl-alt-f9-f10").talk, "Ctrl+Alt+F9");
+    }
 }

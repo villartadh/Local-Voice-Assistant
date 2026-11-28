@@ -8,8 +8,9 @@ let sources:KnowledgeSource[]=[];
 let id=0;
 let emit:(event:VoiceEvent)=>void=()=>{};
 let timer:ReturnType<typeof setTimeout>|undefined;
+let recording=false;
 const previewEvent=(kind:string,data:unknown)=>emit({turn:id,kind,data});
-function reset(){if(timer)clearTimeout(timer);id++;previewEvent('reset',null)}
+function reset(){if(timer)clearTimeout(timer);recording=false;id++;previewEvent('reset',null)}
 function previewRespond(text:string){
  reset();previewEvent('user',text);previewEvent('state','thinking');
  timer=setTimeout(()=>{previewEvent('token','This is a user interface preview. The installed desktop application uses your local AI models.');previewEvent('done',null)},500);
@@ -21,8 +22,11 @@ export async function command<T=void>(name:string,args:Record<string,unknown>={}
  case 'get_setup_required':value=new URLSearchParams(window.location.search).has('setup');break;
  case 'get_config':value=structuredClone(config);break;
  case 'set_config':config=structuredClone(args.config as Config);break;
- case 'start_recording':reset();previewEvent('state','listening');break;
- case 'stop_recording':previewRespond('Demo voice input');break;
+ case 'start_recording':if(!recording){reset();recording=true;previewEvent('state','listening');timer=setTimeout(()=>{recording=false;previewEvent('error','Recording reached the 60-second limit and was discarded; release and try again')},new URLSearchParams(window.location.search).has('demoTimeout')?800:60000);}break;
+ case 'stop_recording':if(recording)previewRespond('Demo voice input');break;
+ case 'cancel_recording':if(recording)reset();break;
+ case 'list_input_devices':value={default_name:'Demo microphone',devices:[{name:'Demo microphone',ambiguous:false},{name:'Demo USB microphone',ambiguous:false},{name:'Duplicate name',ambiguous:true}]};break;
+ case 'get_hotkey_status':value={profile:'ctrl-alt-z-x',talk:'Ctrl+Alt+Z',dismiss:'Ctrl+Alt+X',talk_registered:false,dismiss_registered:false};break;
  case 'send_text':previewRespond(String(args.text));break;
  case 'cancel_turn':case 'dismiss':case 'clear_history':reset();break;
  case 'settings':window.location.search='?settings=1';break;

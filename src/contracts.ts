@@ -1,9 +1,21 @@
 export type Config = {
- whisper_model:string;language:string;ollama_url:string;chat_model:string;embedding_model:string;vision_model:string;
+ whisper_model:string;language:string;microphone_name:string;hotkey_profile:string;ollama_url:string;chat_model:string;embedding_model:string;vision_model:string;
  tts_url:string;voice:string;tts_enabled:boolean;system_prompt:string;tools:Record<string,boolean>;allow_browser:boolean;
 }
 export type KnowledgeSource={name:string;chunks:number;model:string};
 export type Diagnostics={whisper_file_exists:boolean;ollama_reachable:boolean;available_models:string[];tts_health_endpoint_ok:boolean;version:string;platform:string;strict_loopback:boolean};
+export type InputDevices={default_name:string|null;devices:{name:string;ambiguous:boolean}[]};
+export type HotkeyStatus={profile:string;talk:string;dismiss:string;talk_registered:boolean;dismiss_registered:boolean};
+export const hotkeyProfiles=[
+ {id:'ctrl-alt-z-x',talk:'Ctrl+Alt+Z',dismiss:'Ctrl+Alt+X'},
+ {id:'ctrl-alt-f9-f10',talk:'Ctrl+Alt+F9',dismiss:'Ctrl+Alt+F10'}
+];
+export function microphoneStatus(name:string,inputs:InputDevices|null):string {
+ if(!inputs)return 'Not checked';
+ if(!name)return inputs.default_name?'Windows/system default: '+inputs.default_name:'No default microphone available';
+ const device=inputs.devices.find(d=>d.name===name);
+ return !device?'Selected microphone not found':device.ambiguous?'Selected microphone name is ambiguous':'Selected microphone found';
+}
 export type LocalSetup={health:Diagnostics;managed_whisper_path:string|null};
 export function selectableLocalModels(models:string[]):string[] {
  return [...new Set(models.filter(name=>{
@@ -14,12 +26,12 @@ export function selectableLocalModels(models:string[]):string[] {
 export type VoiceEvent={turn:number;kind:string;data:unknown};
 export type Approval={nonce:number;tool:string;description:string};
 export const defaultConfig:Config={
- whisper_model:'',language:'auto',ollama_url:'http://127.0.0.1:11434',chat_model:'qwen3:4b',embedding_model:'nomic-embed-text',
+ whisper_model:'',language:'auto',microphone_name:'',hotkey_profile:'ctrl-alt-z-x',ollama_url:'http://127.0.0.1:11434',chat_model:'qwen3:4b',embedding_model:'nomic-embed-text',
  vision_model:'llava',tts_url:'http://127.0.0.1:8000',voice:'default',tts_enabled:true,
  system_prompt:'You are a helpful private local voice assistant. Give concise spoken answers.',
  tools:{current_time:true,search_knowledge:true,read_clipboard:false,take_screenshot:false,open_url:false,running_apps:false},allow_browser:false
 };
-export type Phase='idle'|'listening'|'processing'|'thinking'|'speaking'|'error';
+export type Phase='idle'|'starting'|'listening'|'processing'|'thinking'|'speaking'|'error';
 export type Turn={id:number;phase:Phase;user:string;answer:string;error:string;warning:string;tool:string;approval:Approval|null;done:boolean};
 export const emptyTurn=(id=0):Turn=>({id,phase:'idle',user:'',answer:'',error:'',warning:'',tool:'',approval:null,done:false});
 export function applyEvent(state:Turn,event:VoiceEvent):Turn{
