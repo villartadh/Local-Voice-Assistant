@@ -35,3 +35,23 @@ test('installed model picker deduplicates and excludes cloud identifiers',async(
  const {selectableLocalModels}=await import('../src/contracts.ts');
  assert.deepEqual(selectableLocalModels(['qwen3:1.7b','qwen3:1.7b','org/chat:latest','example:cloud','example-CLOUD','https://remote','bad model','']),['org/chat:latest','qwen3:1.7b']);
 });
+
+
+test('microphone status never silently substitutes another device',async()=>{
+ const {microphoneStatus,hotkeyProfiles}=await import('../src/contracts.ts');
+ const inputs={default_name:'Default',devices:[{name:'USB',ambiguous:false},{name:'Duplicate',ambiguous:true}]};
+ assert.equal(microphoneStatus('',inputs),'Windows/system default: Default');
+ assert.equal(microphoneStatus('USB',inputs),'Selected microphone found');
+ assert.equal(microphoneStatus('Missing',inputs),'Selected microphone not found');
+ assert.equal(microphoneStatus('Duplicate',inputs),'Selected microphone name is ambiguous');
+ assert.equal(microphoneStatus('',null),'Not checked');
+ assert.equal(hotkeyProfiles.length,2);
+});
+test('recording startup and timeout events preserve the latest turn',()=>{
+ let state=applyEvent(emptyTurn(3),{turn:4,kind:'state',data:'starting'});
+ assert.equal(state.phase,'starting');
+ state=applyEvent(state,{turn:4,kind:'error',data:'Recording limit'});
+ assert.equal(state.phase,'error');
+ const fresh=applyEvent(state,{turn:5,kind:'reset',data:null});
+ assert.equal(applyEvent(fresh,{turn:4,kind:'state',data:'listening'}),fresh);
+});

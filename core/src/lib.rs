@@ -10,6 +10,8 @@ use std::{collections::BTreeMap, path::Path, time::Duration};
 pub struct Config {
     pub whisper_model: String,
     pub language: String,
+    pub microphone_name: String,
+    pub hotkey_profile: String,
     pub ollama_url: String,
     pub chat_model: String,
     pub embedding_model: String,
@@ -25,6 +27,7 @@ impl Default for Config {
     fn default() -> Self {
         Self {
             whisper_model: String::new(), language: "auto".into(),
+            microphone_name: String::new(), hotkey_profile: "ctrl-alt-z-x".into(),
             ollama_url: "http://127.0.0.1:11434".into(), chat_model: "qwen3:4b".into(),
             embedding_model: "nomic-embed-text".into(), vision_model: "llava".into(),
             tts_url: "http://127.0.0.1:8000".into(), voice: "default".into(), tts_enabled: true,
@@ -52,6 +55,12 @@ impl Config {
     pub fn validate(&self) -> Result<()> {
         local_endpoint(&self.ollama_url)?;
         local_endpoint(&self.tts_url)?;
+        if self.microphone_name.len() > 512 || self.microphone_name.chars().any(char::is_control) {
+            bail!("Invalid microphone name");
+        }
+        if !matches!(self.hotkey_profile.as_str(), "ctrl-alt-z-x" | "ctrl-alt-f9-f10") {
+            bail!("Choose a supported hotkey profile");
+        }
         if self.chat_model.trim().is_empty() || self.embedding_model.trim().is_empty() {
             bail!("Chat and embedding models are required");
         }
@@ -407,6 +416,26 @@ pub mod rag;
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn old_config_migrates_to_default_device_and_shortcuts() {
+        let config: Config = serde_json::from_value(json!({ "chat_model": "qwen3:1.7b" })).unwrap();
+        assert_eq!(config.microphone_name, "");
+        assert_eq!(config.hotkey_profile, "ctrl-alt-z-x");
+        assert_eq!(config.chat_model, "qwen3:1.7b");
+        assert!(config.validate().is_ok());
+    }
+    #[test]
+    fn voice_config_rejects_invalid_profiles_and_device_names() {
+        let mut config = Config::default();
+        config.hotkey_profile = "ctrl-alt-f9-f10".into();
+        config.microphone_name = "USB microphone".into();
+        assert!(config.validate().is_ok());
+        config.hotkey_profile = "arbitrary".into();
+        assert!(config.validate().is_err());
+        config.hotkey_profile = "ctrl-alt-z-x".into();
+        config.microphone_name = "invalid\nname".into();
+        assert!(config.validate().is_err());
+    }
     #[test]
     fn loopback_only() {
         for s in [

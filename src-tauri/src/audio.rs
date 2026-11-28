@@ -1,85 +1,160 @@
 use anyhow::{bail, Context, Result};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
-use std::sync::{mpsc, Arc, Mutex};
+use serde::Serialize;
+use std::sync::{atomic::{AtomicBool, Ordering}, mpsc, Arc, Mutex};
+use std::time::Duration;
 use tokio::sync::oneshot;
 use whisper_rs::{FullParams, SamplingStrategy, WhisperContext, WhisperContextParameters};
 
+const MAX_SECONDS: usize = 60;
+static CAPTURE_BUSY: AtomicBool = AtomicBool::new(false);
+
+#[derive(Debug)]
+pub enum Control {
+    Finish,
+    Cancel,
+    Failed(String),
+}
+
 pub struct Capture {
-    pub stop: mpsc::Sender<()>,
+    pub stop: mpsc::Sender<Control>,
+    pub started: oneshot::Receiver<()>,
     pub result: oneshot::Receiver<Result<Vec<f32>>>,
 }
-pub fn record() -> Capture {
-    let (stop, rx) = mpsc::channel();
-    let (tx, result) = oneshot::channel();
-    std::thread::spawn(move || {
-        let _ = tx.send(capture(rx));
-    });
-    Capture { stop, result }
+struct CaptureSlot;
+impl Drop for CaptureSlot {
+    fn drop(&mut self) { CAPTURE_BUSY.store(false, Ordering::SeqCst); }
 }
-fn capture(stop: mpsc::Receiver<()>) -> Result<Vec<f32>> {
+pub fn record(name: String) -> Result<Capture> {
+    if CAPTURE_BUSY.swap(true, Ordering::SeqCst) {
+        bail!("Previous microphone capture is still closing; try again shortly");
+    }
+    let slot = CaptureSlot;
+    let (stop, rx) = mpsc::channel();
+    let errors = stop.clone();
+    let (ready, started) = oneshot::channel();
+    let (tx, result) = oneshot::channel();
+    std::thread::Builder::new().name("voice-capture".into()).spawn(move || {
+        let outcome = capture(rx, errors, ready, &name);
+        drop(slot);
+        let _ = tx.send(outcome);
+    })?;
+    Ok(Capture { stop, started, result })
+}
+
+#[derive(Serialize)]
+pub struct InputDevice {
+    pub name: String,
+    pub ambiguous: bool,
+}
+#[derive(Serialize)]
+pub struct InputDevices {
+    pub default_name: Option<String>,
+    pub devices: Vec<InputDevice>,
+}
+pub fn input_devices() -> Result<InputDevices> {
     let host = cpal::default_host();
-    let device = host
-        .default_input_device()
-        .context("No microphone input device is available")?;
-    let supported = device.default_input_config()?;
+    let default_name = host.default_input_device().and_then(|d| d.name().ok());
+    let mut counts = std::collections::BTreeMap::<String, usize>::new();
+    for device in host.input_devices()? {
+        if let Ok(name) = device.name() {
+            if !name.is_empty() { *counts.entry(name).or_default() += 1; }
+        }
+    }
+    Ok(InputDevices { default_name, devices: counts.into_iter().map(|(name, count)| InputDevice { name, ambiguous: count != 1 }).collect() })
+}
+fn choose_device(name: &str) -> Result<cpal::Device> {
+    let host = cpal::default_host();
+    if name.is_empty() {
+        return host.default_input_device().context("No default microphone is available; check Windows audio and microphone permissions");
+    }
+    let mut matches = host.input_devices()?.filter(|d| d.name().ok().as_deref() == Some(name));
+    let device = matches.next().context("Selected microphone is disconnected or unavailable; choose a device in Settings")?;
+    if matches.next().is_some() {
+        bail!("Selected microphone name is ambiguous; choose Windows default or rename the devices in Windows");
+    }
+    Ok(device)
+}
+fn check_open_control(stop: &mpsc::Receiver<Control>) -> Result<()> {
+    match stop.try_recv() {
+        Err(mpsc::TryRecvError::Empty) => Ok(()),
+        Ok(Control::Finish) => bail!("Released before the microphone was ready; hold the shortcut while speaking"),
+        Ok(Control::Failed(error)) => bail!("Microphone failed: {error}"),
+        Ok(Control::Cancel) | Err(mpsc::TryRecvError::Disconnected) => bail!("Recording cancelled"),
+    }
+}
+fn capture(stop: mpsc::Receiver<Control>, errors: mpsc::Sender<Control>, ready: oneshot::Sender<()>, name: &str) -> Result<Vec<f32>> {
+    check_open_control(&stop)?;
+    let device = choose_device(name)?;
+    let supported = device.default_input_config().context("Could not read microphone format")?;
     let channels = supported.channels() as usize;
     let rate = supported.sample_rate().0 as usize;
+    if !(1..=64).contains(&channels) || !(8_000..=384_000).contains(&rate) {
+        bail!("Unsupported microphone channel count or sample rate");
+    }
     let config = supported.config();
-    let pcm = Arc::new(Mutex::new(Vec::<f32>::new()));
-    let error = Arc::new(Mutex::new(None::<String>));
-    let max = rate * channels * 60;
-    let error_ref = error.clone();
+    // Downmix in the callback so memory stays bounded even with multi-channel input.
+    let pcm = Arc::new(Mutex::new(Vec::<f32>::with_capacity(rate * 2)));
+    let max = rate * MAX_SECONDS;
     let err = move |e: cpal::StreamError| {
-        *error_ref.lock().unwrap() = Some(e.to_string());
+        let _ = errors.send(Control::Failed(e.to_string()));
     };
+    macro_rules! input {
+        ($sample:ty, $convert:expr) => {{
+            let p = pcm.clone();
+            device.build_input_stream(&config, move |data: &[$sample], _| {
+                append_frames(&p, data, channels, max, $convert);
+            }, err, None)?
+        }};
+    }
     let stream = match supported.sample_format() {
-        cpal::SampleFormat::F32 => {
-            let p = pcm.clone();
-            device.build_input_stream(
-                &config,
-                move |data: &[f32], _| {
-                    append(&p, data.iter().copied(), max);
-                },
-                err,
-                None,
-            )?
-        }
-        cpal::SampleFormat::I16 => {
-            let p = pcm.clone();
-            device.build_input_stream(
-                &config,
-                move |data: &[i16], _| {
-                    append(&p, data.iter().map(|s| *s as f32 / 32768.0), max);
-                },
-                err,
-                None,
-            )?
-        }
-        cpal::SampleFormat::U16 => {
-            let p = pcm.clone();
-            device.build_input_stream(
-                &config,
-                move |data: &[u16], _| {
-                    append(&p, data.iter().map(|s| *s as f32 / 32768.0 - 1.0), max);
-                },
-                err,
-                None,
-            )?
-        }
+        cpal::SampleFormat::F32 => input!(f32, |s| s),
+        cpal::SampleFormat::F64 => input!(f64, |s| s as f32),
+        cpal::SampleFormat::I16 => input!(i16, |s| s as f32 / 32768.0),
+        cpal::SampleFormat::U16 => input!(u16, |s| s as f32 / 32768.0 - 1.0),
+        cpal::SampleFormat::I32 => input!(i32, |s| s as f32 / 2147483648.0),
+        cpal::SampleFormat::U32 => input!(u32, |s| s as f32 / 2147483648.0 - 1.0),
         other => bail!("Unsupported microphone sample format: {:?}", other),
     };
-    stream.play()?;
-    let _ = stop.recv_timeout(std::time::Duration::from_secs(60));
+    check_open_control(&stop)?;
+    stream.play().context("Could not start microphone; check device and permissions")?;
+    let _ = ready.send(());
+    let control = stop.recv_timeout(Duration::from_secs(MAX_SECONDS as u64));
     drop(stream);
-    if let Some(e) = error.lock().unwrap().take() {
-        bail!("Microphone failed: {e}");
+    check_end_control(control)?;
+    // A stream error or cancellation racing the release must not send partial audio.
+    while let Ok(control) = stop.try_recv() {
+        match control {
+            Control::Finish => {},
+            Control::Cancel => bail!("Recording cancelled"),
+            Control::Failed(e) => bail!("Microphone failed: {e}"),
+        }
     }
-    let pcm = std::mem::take(&mut *pcm.lock().unwrap());
-    let mono: Vec<f32> = pcm
-        .chunks_exact(channels)
-        .map(|s| s.iter().sum::<f32>() / channels as f32)
-        .collect();
-    let audio = resample(&mono, rate, 16000);
+    let mono = std::mem::take(&mut *pcm.lock().unwrap());
+    finish_audio(&mono, rate)
+}
+fn check_end_control(control: std::result::Result<Control, mpsc::RecvTimeoutError>) -> Result<()> {
+    match control {
+        Ok(Control::Finish) => Ok(()),
+        Ok(Control::Failed(e)) => bail!("Microphone failed: {e}"),
+        Ok(Control::Cancel) | Err(mpsc::RecvTimeoutError::Disconnected) => bail!("Recording cancelled"),
+        Err(mpsc::RecvTimeoutError::Timeout) => bail!("Recording reached the 60-second limit and was discarded; release and try again"),
+    }
+}
+fn append_frames<T: Copy>(p: &Mutex<Vec<f32>>, data: &[T], channels: usize, max: usize, convert: impl Fn(T) -> f32) {
+    if channels == 0 { return; }
+    if let Ok(mut p) = p.lock() {
+        let remain = max.saturating_sub(p.len());
+        p.extend(data.chunks_exact(channels).take(remain).map(|frame| {
+            frame.iter().map(|s| {
+                let value = convert(*s);
+                if value.is_finite() { value.clamp(-1.0, 1.0) } else { 0.0 }
+            }).sum::<f32>() / channels as f32
+        }));
+    }
+}
+fn finish_audio(mono: &[f32], rate: usize) -> Result<Vec<f32>> {
+    let audio = resample(mono, rate, 16000);
     if audio.len() < 2400 {
         bail!("Recording is too short; hold the shortcut while speaking");
     }
@@ -88,18 +163,6 @@ fn capture(stop: mpsc::Receiver<()>) -> Result<Vec<f32>> {
         bail!("No speech detected; check the selected microphone");
     }
     Ok(audio)
-}
-fn append(p: &Mutex<Vec<f32>>, data: impl Iterator<Item = f32>, max: usize) {
-    if let Ok(mut p) = p.lock() {
-        let remain = max.saturating_sub(p.len());
-        p.extend(data.take(remain).map(|s| {
-            if s.is_finite() {
-                s.clamp(-1.0, 1.0)
-            } else {
-                0.0
-            }
-        }));
-    }
 }
 fn resample(x: &[f32], from: usize, to: usize) -> Vec<f32> {
     if from == to {
@@ -156,6 +219,35 @@ pub fn transcribe(audio: Vec<f32>, model: &str, lang: &str) -> Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn frames_are_downmixed_sanitized_and_bounded() {
+        let pcm = Mutex::new(vec![]);
+        append_frames(&pcm, &[1.0_f32, -1.0, f32::NAN, 4.0, 0.5, 0.5], 2, 2, |s| s);
+        assert_eq!(*pcm.lock().unwrap(), vec![0.0, 0.5]);
+    }
+    #[test]
+    fn short_and_silent_audio_are_rejected() {
+        assert!(finish_audio(&[0.5; 2000], 16000).is_err());
+        assert!(finish_audio(&[0.0; 4000], 16000).is_err());
+        assert_eq!(finish_audio(&[0.1; 4800], 16000).unwrap().len(), 4800);
+    }
+    #[test]
+    fn early_release_or_cancel_disallows_opening_the_stream() {
+        let (tx, rx) = mpsc::channel();
+        assert!(check_open_control(&rx).is_ok());
+        tx.send(Control::Finish).unwrap();
+        assert!(check_open_control(&rx).is_err());
+        tx.send(Control::Cancel).unwrap();
+        assert!(check_open_control(&rx).is_err());
+    }
+    #[test]
+    fn timeout_cancel_disconnect_and_stream_error_fail_closed() {
+        assert!(check_end_control(Ok(Control::Finish)).is_ok());
+        assert!(check_end_control(Ok(Control::Cancel)).is_err());
+        assert!(check_end_control(Ok(Control::Failed("unplugged".into()))).is_err());
+        assert!(check_end_control(Err(mpsc::RecvTimeoutError::Timeout)).is_err());
+        assert!(check_end_control(Err(mpsc::RecvTimeoutError::Disconnected)).is_err());
+    }
     #[test]
     fn interpolation() {
         assert_eq!(

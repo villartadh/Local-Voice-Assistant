@@ -92,3 +92,45 @@ test('scan uses draft settings without persisting them',async({page})=>{
  await page.getByRole('button',{name:'Check services'}).click();
  await expect(page.locator('.diagnostic-list .toggle-row').filter({hasText:'Whisper model file'})).toContainText('Not confirmed');
 });
+
+
+test('voice settings list devices, reject ambiguous selection and keep active shortcut until restart',async({page})=>{
+ await page.goto('/?settings=1');
+ await page.getByRole('button',{name:'Voice & hotkeys'}).click();
+ await page.getByRole('button',{name:'Refresh microphones'}).click();
+ await expect(page.getByText('Simulated microphone list; no device was accessed.')).toBeVisible();
+ await expect(page.locator('option[value="Duplicate name"]')).toBeDisabled();
+ await page.getByLabel('Input device').selectOption('Demo USB microphone');
+ await expect(page.getByText('Selected microphone found')).toBeVisible();
+ await page.getByLabel('Shortcut profile').selectOption('ctrl-alt-f9-f10');
+ await expect(page.getByText('Shortcut changes are not yet saved.')).toBeVisible();
+ await page.getByRole('button',{name:'Save voice settings'}).click();
+ await expect(page.getByText('Restart required for saved shortcut profile.')).toBeVisible();
+ await expect(page.getByText('Active push-to-talk:',{exact:false})).toContainText('Ctrl+Alt+Z');
+ await page.getByRole('button',{name:'Config',exact:true}).click();
+ await page.getByRole('button',{name:'Voice & hotkeys'}).click();
+ await expect(page.getByLabel('Input device')).toHaveValue('Demo USB microphone');
+});
+test('keyboard focus loss discards recording and subsequent hold can recover',async({page})=>{
+ await page.goto('/');
+ const button=page.getByRole('button',{name:'Hold to talk'});
+ await button.focus();await page.keyboard.down('Space');
+ await expect(page.getByText('Listening…',{exact:true})).toBeVisible();
+ await page.getByRole('textbox',{name:'Type a message'}).focus();
+ await expect(page.getByText('Ready to listen')).toBeVisible();
+ await page.keyboard.up('Space');
+ await expect(page.getByText('Demo voice input')).toHaveCount(0);
+ await button.focus();await page.keyboard.down('Space');await page.keyboard.up('Space');
+ await expect(page.getByText('Demo voice input')).toBeVisible();
+});
+test('recording safety timeout discards audio and late release does not submit',async({page})=>{
+ await page.goto('/?demoTimeout=1');
+ const button=page.getByRole('button',{name:'Hold to talk'});
+ await button.focus();await page.keyboard.down('Space');
+ await expect(page.getByText('Recording reached the 60-second limit',{exact:false})).toBeVisible();
+ await page.keyboard.up('Space');
+ await expect(page.getByText('Demo voice input')).toHaveCount(0);
+ await expect(page.getByText('Needs attention')).toBeVisible();
+ await page.keyboard.down('Space');await page.keyboard.up('Space');
+ await expect(page.getByText('Demo voice input')).toBeVisible();
+});

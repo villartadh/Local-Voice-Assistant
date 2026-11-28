@@ -1,11 +1,11 @@
 # Local Voice Assistant
-**v0.2.0 · Engineering candidate · Windows 11 x64 priority · NOT production accepted**
+**v0.3.0 · Engineering candidate · Windows 11 x64 priority · NOT production accepted**
 
 A privacy-first local desktop voice assistant built with Tauri 2, Rust, React 19, whisper-rs, cpal, Ollama, and an OpenAI-compatible local Chatterbox TTS endpoint.
 
 ## Features
 - System-tray app with a floating, frameless orb; no main window on routine launch. First launch opens a guided setup checklist with read-only local model discovery and an explicitly approved Windows download console.
-- Push-to-talk: hold **Ctrl+Alt+Z**, release to transcribe. **Ctrl+Alt+X** dismisses and cancels the turn. On-screen hold-to-talk and text input are alternatives.
+- Push-to-talk: hold **Ctrl+Alt+Z**, release to transcribe. **Ctrl+Alt+X** dismisses and cancels the turn by default. Settings → Voice & hotkeys supports an alternate F9/F10 profile (save, quit and restart). On-screen hold-to-talk and text input are alternatives.
 - CPU-native Whisper STT, local Ollama chat/tool planning, sentence-based TTS streaming and an ordered cancellable audio queue.
 - Settings for model path, chat/embedding/vision models, local endpoints, voice, language, prompt and tool permissions.
 - Tool execution: time, knowledge search, clipboard, visible apps, primary-screen vision and HTTP(S) URL opening. Sensitive tools default off and request one-time approval. Browser access requires a separate opt-in.
@@ -45,13 +45,16 @@ The web UI can be opened via `npm run dev` for design review; it is explicitly l
 ## Windows model provisioning (v0.2.0)
 The built application offers a Windows PowerShell console from Settings → Setup, after scanning local models. The console does not install system software or alter execution policy. If blocked by organizational PowerShell policy, use your administrator-approved manual setup rather than bypassing it. Ollama and Chatterbox still require separate installation and startup. Use the default loopback endpoint in the console, disable Ollama cloud features, and confirm each model download. Whisper Base multilingual is pinned to the upstream revision and SHA-256, downloaded to a unique staged file, then moved into `%LOCALAPPDATA%\LocalVoiceAssistant\models\ggml-base.bin` only after verification. Existing files are never overwritten. The read-only scan checks file presence and tags, not whether the model can actually transcribe or generate. The `-CheckOnly` flag probes the managed file and Ollama executable without downloading or creating directories.
 
+## Voice reliability (v0.3.0)
+Settings → Voice & hotkeys can refresh and choose a system-default or uniquely named microphone without recording. Named devices that disappear or have ambiguous names fail closed, rather than switching to a different microphone. The app checks the Whisper file before capture, signals the real stream-ready state, bounds device-open waiting to ten seconds and discards recordings after 60 seconds without a release. Pointer cancellation, focus loss during on-screen hold, failed streams and cancelled turns do not submit partial audio. Only the matching input origin can finish a capture; repeated releases are ignored. Capture PCM is downmixed in the callback; at most one capture worker and one blocking Whisper inference can run in this process. Cancel suppresses stale turn results immediately, but an already-running blocking Whisper inference may continue until it returns. If Windows loses a global release event, the safety timeout discards the recording; release the shortcut (or press/release once) before trying again. On-screen recording and text remain available. Shortcut registration status is shown rather than assumed.
+
 ## Windows installer candidate
-GitHub Actions run [46132768031](https://github.com/villartadh/Local-Voice-Assistant/actions/runs/46132768031) produced the first v0.1.1 NSIS installer (previous candidate). v0.2.0 needs a fresh Windows engineering gate and installer. It is unsigned and requires local model services; automated runner checks are not Windows 11 hardware acceptance. Download the build artifact, extract the setup executable, install it and follow Settings → Setup.
+GitHub Actions run [46139066502](https://github.com/villartadh/Local-Voice-Assistant/actions/runs/46139066502) produced the v0.2.0 NSIS installer, passed all five CI jobs, and merged via PR #3. The v0.3.0 candidate needs a fresh engineering gate. Installers are unsigned and require local models; automated runner checks are not Windows 11 hardware acceptance. Download the build artifact, extract the setup executable, install it and follow Settings → Setup.
 
 ## Limits
 - Full model weights, native installer and model services are not bundled in source.
 - Native OS interaction needs microphone permission, supported desktop session and documented local models. Shortcut registration logs a failure if it conflicts with another app.
-- The app has a fixed pair of hotkeys at present. Automatic model downloads, startup orchestration, automatic hardware benchmark, custom hotkey settings, PDF/DOCX ingestion, persistent conversation history and complete LDC session/archive integration are roadmap items.
+- Two configurable hotkey profiles are supported, with restart required; arbitrary custom key mappings are not supported yet. Automatic service startup, measured hardware benchmarks, PDF/DOCX ingestion, persistent conversation history and complete LDC session/archive integration remain roadmap items.
 - Whisper recognition of Filipino/Cebuano and Chatterbox non-English TTS are model-dependent; Nano is English-only.
 - A model may misunderstand or hallucinate. Confirm sensitive actions, especially browsing. Do not add private data unless you trust the local services.
 - RAG sources are plaintext in the local SQLite database, not encrypted. The application does not record raw audio or write screen images to persistent user data.
