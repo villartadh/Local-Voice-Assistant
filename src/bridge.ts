@@ -1,10 +1,21 @@
 import {invoke} from '@tauri-apps/api/core';
 import {listen} from '@tauri-apps/api/event';
 import packageInfo from '../package.json';
-import {defaultConfig,type Config,type VoiceEvent,type KnowledgeSource} from './contracts';
+import {defaultConfig,modelInstalled,type KnowledgeSearchReport,type Config,type VoiceEvent,type KnowledgeSource} from './contracts';
 export const native=typeof window!=='undefined'&&'__TAURI_INTERNALS__' in window;
 let config:Config=structuredClone(defaultConfig);
 let sources:KnowledgeSource[]=[];
+const sourceText=new Map<string,string>();
+let revision=0;
+function checkSource(name:string,expected:unknown){
+ const source=sources.find(s=>s.name===name);
+ if((source?.revision??null)!==(expected??null))throw new Error('Source changed; refresh the list and confirm the latest revision');
+ return source;
+}
+function storeSource(name:string,text:string){
+ const source={name,chunks:Math.ceil(text.length/512),model:config.embedding_model,revision:++revision,model_digest:'a'.repeat(64),dimensions:2,indexed_bytes:new TextEncoder().encode(text).length};
+ sources=[...sources.filter(s=>s.name!==name),source];sourceText.set(name,text);return source.chunks;
+}
 let id=0;
 let emit:(event:VoiceEvent)=>void=()=>{};
 let timer:ReturnType<typeof setTimeout>|undefined;
@@ -25,7 +36,11 @@ function settlePreviewApproval(allow:boolean,expired=false){
 function previewRespond(text:string){
  reset();previewEvent('user',text);previewEvent('state','thinking');
  const demo=new URLSearchParams(window.location.search).get('demoTool');
- if(demo==='clipboard'||demo==='url'||demo==='expired'){
+ if(demo==='knowledge'){
+   previewEvent('tool','search_knowledge');previewEvent('knowledge_refs',[{source:'Demo shop notes',chunk:1,score:0.92}]);previewEvent('tool_result',{name:'search_knowledge',status:'completed'});
+   previewEvent('token','Simulated answer from demo shop notes. No document or AI service was accessed.');previewEvent('done',null);return;
+ }
+ if(demo==='clipboard' ||demo==='url'||demo==='expired'){
    const tool=demo==='url'?'open_url':'read_clipboard';
    const description=demo==='url'?'Preview only — open website? Exact destination: https://example.org/':'Preview only — read clipboard text into the local model?';
    pendingApproval={turn:id,nonce:++previewNonce,tool};
@@ -60,8 +75,15 @@ export async function command<T=void>(name:string,args:Record<string,unknown>={}
  }
  case 'launch_windows_model_setup':throw new Error('Model downloads are unavailable in UI preview.');
  case 'list_sources':value=[...sources];break;
- case 'ingest_source':sources=sources.filter(s=>s.name!==args.name);sources.push({name:String(args.name),chunks:Math.ceil(String(args.text).length/512),model:config.embedding_model});value=sources.at(-1)?.chunks;break;
- case 'delete_source':sources=sources.filter(s=>s.name!==args.name);value=1;break;
+ case 'ingest_source':checkSource(String(args.name),args.expectedRevision);value=storeSource(String(args.name),String(args.text));break;
+ case 'delete_source':{const n=String(args.name);value=checkSource(n,args.revision)?.chunks??0;sources=sources.filter(s=>s.name!==n);sourceText.delete(n);break;}
+ case 'reindex_source':{const n=String(args.name);if(!checkSource(n,args.revision))throw new Error('Missing source');value=storeSource(n,sourceText.get(n)!);break;}
+ case 'search_knowledge_preview':{
+  const compatible=sources.filter(s=>modelInstalled(config.embedding_model,[s.model]));
+  const q=String(args.query).toLowerCase();
+  const report:KnowledgeSearchReport={model:config.embedding_model,hits:compatible.filter(s=>sourceText.get(s.name)?.toLowerCase().includes(q)).slice(0,5).map(s=>({source:s.name,chunk:1,text:sourceText.get(s.name)!.slice(0,512),score:1})),skipped_sources:sources.length-compatible.length,invalid_chunks:0};
+  value=report;break;
+ }
  case 'approve':if(!pendingApproval||args.turn!==pendingApproval.turn||args.nonce!==pendingApproval.nonce)throw new Error('Approval request is no longer active');settlePreviewApproval(args.allow===true);break;
  default:throw new Error('Unknown command');
  }
