@@ -5,24 +5,25 @@
 - Canonical repository: https://github.com/villartadh/Local-Voice-Assistant (public).
 - Operating reference: [Project Handoff and Continuation Playbook v1.0](https://chatgpt.com/space/page_81715760d6148191b146cb71cd9950df).
 - Scope: authorized reversible engineering and development integration. Real device/data acceptance and release promotion require explicit owner authorization.
-- Last checkpoint: 2026-11-29T06:05:39+08:00; verify live refs and runs at resume.
+- Last checkpoint: 2026-11-29T06:57:30+08:00; verify live refs and runs at resume.
 - Instructions: [AGENTS.md](AGENTS.md), [G0–G7](docs/GATES.md), [release/recovery](docs/RELEASE.md).
-- Milestone: v0.9.0 Windows pilot preparation candidate, NOT PROMOTED.
+- Milestone: v0.10.0 synthetic Windows upgrade/rollback rehearsal candidate, NOT PROMOTED.
 
 ## Source of truth
 - Accepted baseline: **NONE**. The historical main commit
   `71b97e063bd6b9253cb3e888af050e645e84f1b7` (v0.5.0) is frozen, **not accepted**.
-- Integration: `develop`; v0.8.0 PR #9 merged at
-  `26ce5d8717112361066cc4f94d2e5b778d2224df` with tree
-  `b458c83e11b9f3cc00365d839738c7fb60da4c6e`, matching corrected PR run
-  [46192902403](https://github.com/villartadh/Local-Voice-Assistant/actions/runs/46192902403)
-  (5/5 PASS; installer, smoke, manifest and screenshots verified).
-  Integrated push [46194367735](https://github.com/villartadh/Local-Voice-Assistant/actions/runs/46194367735)
-  requires final status/package reconciliation. [Integration checkpoint](docs/checkpoints/2026-11-29-v0.8-integrated.md).
-- Candidate branch: `feat/windows-pilot-readiness` based on the exact v0.8
-  integrated tree above; resolve live PR head/base and gate before merging.
-- Local start commit `6a62cb52d25e69a510c759cdb40f3da2b50beb39` matches
-  the integrated remote tree. Connector commit IDs may differ; verify tree.
+- Integration: `develop`; v0.9.0 PR #10 merged at
+  `9de52a59f1ff726b3d2970ac141dfc61bb21103d` with tree
+  `be7effede881b1dcb57b63286561fabb63e08ead`, matching PR run
+  [46195286181](https://github.com/villartadh/Local-Voice-Assistant/actions/runs/46195286181)
+  (5/5 PASS; all ZIPs, 11 smoke checks, 37 blank UAT cases and screenshots verified).
+  Integrated push [46198705691](https://github.com/villartadh/Local-Voice-Assistant/actions/runs/46198705691)
+  4/5 PASS at checkpoint, native Windows in progress. Reconcile final artifacts.
+  [Checkpoint](docs/checkpoints/2026-11-29-v0.9-integrated.md).
+- Candidate branch: `feat/windows-upgrade-rehearsal` based on exact v0.9
+  integrated source; resolve live PR head/base and gate before merging.
+- Local start commit `14f0f11c29e9c6defd7295c10d7b0b8fda68a9ac` matches
+  integrated remote tree. Connector commit IDs may differ; verify tree.
 - Protected behavior: local loopback AI, explicit sensitive-tool consent,
   bounded transient audio/screen/diagnostics, cancellation, ordered speech,
   settings backup preserving previous bytes, revision-safe SQLite, text fallback.
@@ -58,17 +59,22 @@
   and dedicated non-overlaying save footer corrected, re-reviewed and passed.
 - v0.9.0: offline candidate verification, 37 exact-version manual scenarios,
   synthetic settings+knowledge backup/restore and hosted same-version
-  reinstall preservation fixtures. Candidate not accepted or released.
+  reinstall preservation fixtures. PR #10 integrated, no acceptance/release.
+- v0.10.0: adds exact prior package pin, hosted direct upgrade and
+  uninstall/reinstall rollback with a populated synthetic knowledge fixture,
+  backup checksum, binary identity and observed startup checks. Native gate
+  still required; no real device or actual data touched.
 - Playbook migration: dedicated develop, standardized handoff, gate mapping,
   candidate manifest/checksum generation and rollback policy.
 - [Prior handoff and detailed history](docs/handoff-history/2026-11-29-pre-alignment.md).
   [Verified CI and artifact ledger](docs/checkpoints/2026-11-29-v0.6-v0.7.md).
 
 ## Outstanding work
-1. Reconcile final v0.8 integrated push and v0.9 exact head/base CI on
-   `feat/windows-pilot-readiness`. Confirm five required jobs and installer/
-   smoke/manifest checksums, blank 37-scenario ledger, reinstall and backup
-   rehearsal evidence before merging.
+1. Reconcile final v0.9 integrated push and v0.10 exact head/base CI on
+   `feat/windows-upgrade-rehearsal`. Verify prior artifact pin, 18 smoke
+   checks, installer/manifest/ledger SHA-256, synthetic upgrade and rollback
+   evidence. The prior fixture expires 2027-02-26; do not skip the gate or
+   substitute unreviewed bytes. A later version needs its own reviewed pin.
 2. **Completed:** [active ruleset #28307741](https://github.com/villartadh/Local-Voice-Assistant/rules/28307741)
    protects main/develop; PRs and all five required checks, no force pushes
    or deletion, no bypass. Exact-base/head review remains mandatory.
@@ -78,11 +84,11 @@
 4. PDF/DOCX import and multilingual refinement are later optional milestones.
 
 ## Gate ledger
-Verified v0.8 and v0.7 integrated candidate evidence:
-[checkpoint](docs/checkpoints/2026-11-29-v0.8-integrated.md).
-v0.9 local: 34 JS tests PASS, TypeScript/Vite build PASS; actual historical
-v0.8 candidate independently verified by new CLI; blank UAT ledger 37/37
-PENDING. Rust/native PowerShell unavailable locally; full hosted gate required.
+Verified v0.9 PR and v0.8 integrated candidate evidence:
+[checkpoint](docs/checkpoints/2026-11-29-v0.9-integrated.md).
+v0.10 local: 40 JS tests PASS, TypeScript/Vite build PASS; actual v0.9
+prior package verified offline; portable SQLite fixture regression PASS.
+Rust/native PowerShell unavailable locally; full hosted gate required.
 Browser display and synthetic runner evidence do not substitute for G7.
 G7: PENDING HUMAN. [Gate definitions and commands](docs/GATES.md).
 Local targeted: `npm test && npm run build`; developer full:
@@ -106,11 +112,12 @@ Use exact candidate SHA and executable SHA-256; individual scenario records requ
   durable verified archive and owner approval.
 
 ## Resume here
-1. Locate live PR for `feat/windows-pilot-readiness` into develop; verify
+1. Resolve live PR for `feat/windows-upgrade-rehearsal` into develop; verify
    exact parent/head/tree and each of five required jobs.
-2. Verify eleven native smoke checks (including same-version reinstall),
-   independently downloaded installer/manifest/smoke SHA-256 and blank
-   ledger; inspect synthetic screenshots. Diagnose any failure and retest.
+2. Verify prior package pin and all eighteen native smoke checks, including
+   populated synthetic cross-version upgrade and rollback; independently
+   download and compare installer/manifest/smoke/blank ledger, inspect
+   screenshots. Diagnose failures and retest; never waive the test for expiry.
 3. Merge into develop only on fresh exact evidence; verify integrated commit
-   and post-merge gate before recommending an operator-authorized isolated
-   pilot. No routine main changes, tag, release or physical UAT claim.
+   and post-merge gate. Real Windows 11 pilot and release still require owner
+   authorization, actual UAT and durable approved archive.

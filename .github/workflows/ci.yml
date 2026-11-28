@@ -49,6 +49,9 @@ jobs:
           if-no-files-found: warn
   windows-desktop:
     runs-on: windows-latest
+    permissions:
+      contents: read
+      actions: read
     env:
       CARGO_BUILD_JOBS: '2'
     steps:
@@ -60,14 +63,31 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - run: npm ci
       - run: npm run build
+      # Exact previously verified v0.9 candidate, not the latest artifact.
+      # The offline verifier checks the manifest, EXE, smoke and immutable
+      # source identity against scripts/prior-candidates.json before execution.
+      - name: Download exact pinned prior artifacts
+        uses: actions/download-artifact@v4
+        with:
+          artifact-ids: '15283687223,15283762917,15283776732'
+          run-id: '46195286181'
+          github-token: ${{ github.token }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/voice-prior-candidate
+      - name: Verify pinned prior package before native compilation
+        shell: pwsh
+        run: |
+          $version = (Get-Content -Raw 'src-tauri/tauri.conf.json' | ConvertFrom-Json).version
+          node scripts/prior-candidate.mjs $version (Join-Path $env:RUNNER_TEMP 'voice-prior-candidate')
+          if ($LASTEXITCODE -ne 0) { throw 'Prior package verification failed.' }
       - name: Prepare Windows-native Whisper bindings
         shell: pwsh
         run: ./scripts/prepare-windows-build.ps1
       - run: cargo test --locked --manifest-path src-tauri/Cargo.toml
       - run: npm run tauri -- build --bundles nsis
-      - name: Verify installed Windows application
+      - name: Verify installed Windows application, upgrade and rollback
         shell: pwsh
-        run: ./scripts/test-windows-installer.ps1
+        run: ./scripts/test-windows-installer.ps1 -PriorDirectory (Join-Path $env:RUNNER_TEMP 'voice-prior-candidate')
       - name: Bind Windows candidate to exact source and installer evidence
         run: node scripts/candidate-manifest.mjs
       - name: Verify candidate independently and create blank manual UAT ledger

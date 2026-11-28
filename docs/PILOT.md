@@ -1,4 +1,4 @@
-# Windows 11 pilot preparation (v0.9.0 — NOT PROMOTED)
+# Windows 11 pilot preparation (v0.10.0 — NOT PROMOTED)
 
 The pilot is **not yet accepted or released**. Follow the exact candidate
 checkpoint, [gate contract](GATES.md), [release policy](RELEASE.md) and
@@ -38,7 +38,8 @@ bytes, refuses mismatches/unsafe filenames, binds the externally pinned
 manifest digest, checkout SHA and run ID, and requires all applicable smoke
 checks. It never installs or executes the EXE, reads app settings or calls
 network services. Historical v0.8 and older schema-1 candidates have nine
-checks; v0.9 and later require both additional reinstall checks. SHA-256
+checks; v0.9 requires both additional reinstall checks. v0.10 adds seven
+cross-version checks and verified prior package identity (18 total). SHA-256
 provides integrity and identity comparison, not a digital signature.
 The verifier does not independently determine that the other four GitHub
 jobs passed: check the exact run separately.
@@ -118,8 +119,9 @@ count does not prove every variant was tested: operator review is mandatory.
 Do not proceed past corruption, unexplained network activity, unexpected
 microphone/screen access, lost settings/knowledge or manifest mismatch. Preserve
 the original state and evidence. Record a FAIL/BLOCKED and resolve it through
-a reviewed development PR and fresh gate. A hosted same-version reinstall and
-portable synthetic backup rehearsal are engineering tests only. They do not
-prove physical installation, cross-version upgrade, rollback or real-model
+a reviewed development PR and fresh gate. Hosted same-version reinstall,
+synthetic cross-version upgrade/rollback and portable backup rehearsal are
+engineering tests only. They do not prove physical installation, actual
+backup restoration, physical cross-version upgrade/rollback or real-model
 behavior. No baseline tag, main change, release or accepted UAT may be created
 without explicit owner authorization.

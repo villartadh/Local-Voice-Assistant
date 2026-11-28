@@ -33,7 +33,7 @@ Primary release gate: run all cases against the precise packaged version, Window
 - [ ] Very long output: verify per-profile TTS count/byte limits and frontend queue bounds. Confirm that spoken prefix plays in order, warning is visible when limited, full generated text remains visible, and cancelled/failed/stale chunks cannot produce a false playback-complete measurement.
 
 - [ ] On a stopped isolated test profile, back up current settings/backup/SQLite (include WAL/SHM if present), hash and verify the copy, then validate restored config, database integrity, source counts and fingerprint without modifying original.
-- [ ] On a disposable profile, verify both exact prior and new candidate installers and data compatibility, run cross-version upgrade and isolated rollback, and confirm recovery preserves original settings and knowledge. Same-version CI reinstall does not count.
+- [ ] On a disposable profile, verify both exact prior and new candidate installers and data compatibility, run cross-version upgrade and isolated rollback, and confirm recovery preserves original settings and knowledge. Neither same-version CI reinstall nor hosted synthetic cross-version rehearsal counts as physical UAT.
 
 ## Per-scenario acceptance record (G7)
 Keep all checklist cases pending until run on the actual target device.

@@ -1,4 +1,4 @@
-# Local Development Companion — v0.9.0
+# Local Development Companion — v0.10.0
 This Windows-first adapter follows the shared LDC distinction between engineering gates and manual UAT. Develop is the active integration branch. Main is a frozen historical checkpoint, not an accepted baseline.
 
 ## Runtime (Settings → Diagnostics)
@@ -19,3 +19,8 @@ Each invocation has a new evidence directory. The manifest declares version, git
 Browser CI stores synthetic orb and Settings screenshots at simulated 100/125/150% density as a finite-retention preview artifact. Native monitor positioning, OS DPI and assistive-technology UAT are still pending; no real user data is captured by this CI fixture.
 
 Pilot preparation adds the independent offline candidate verifier and blank exact-candidate UAT ledger (37 scenarios), same-version synthetic installer state checks and portable isolated backup rehearsal. See [PILOT.md](PILOT.md). Operator observations are never inferred from the CI results or uploaded automatically.
+
+The native gate now binds the prior package pin and synthetic cross-version
+upgrade/rollback checks into the candidate smoke manifest. No fixture DB,
+backup, settings, or personal evidence is uploaded. The manual UAT ledger
+remains blank and independent of this gate. See [rehearsal](UPGRADE-REHEARSAL.md).

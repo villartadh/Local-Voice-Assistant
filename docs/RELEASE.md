@@ -40,9 +40,9 @@ failed gate, not a warning to bypass.
 
 For v0.9 onward use [the pilot guide](PILOT.md) to reconstruct the candidate
 manifest from bytes with independently pinned digest, checkout and run ID;
-init or validate the local 37-scenario ledger. The hosted same-version reinstall
-and isolated synthetic backup rehearsal are not cross-version upgrade or
-rollback on real hardware. Never upload a filled ledger or private test data.
+init or validate the local 37-scenario ledger. The hosted same-version reinstall,
+isolated synthetic backup rehearsal and [v0.10 upgrade/rollback](UPGRADE-REHEARSAL.md)
+do not establish real-device acceptance or actual backup restore. Never upload a filled ledger or private test data.
 
 ## Promotion checklist (all required)
 - [ ] Final integrated SHA and exact installer pass G0–G6; confirm current run.

@@ -2,7 +2,8 @@
 # Not intended to install/uninstall on an operator's live computer.
 param(
     [string]$InstallerDirectory = 'src-tauri/target/release/bundle/nsis',
-    [string]$ReportPath = 'evidence/windows-installer-smoke.json'
+    [string]$ReportPath = 'evidence/windows-installer-smoke.json',
+    [Parameter(Mandatory=$true)][string]$PriorDirectory
 )
 $ErrorActionPreference = 'Stop'
 if ($env:OS -ne 'Windows_NT' -or $env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or -not $env:RUNNER_TEMP) {
@@ -26,7 +27,7 @@ $report = [ordered]@{
     tested_at_utc = [DateTime]::UtcNow.ToString('o')
     engineering = [ordered]@{}
     manual_uat = 'PENDING'
-    note = 'Disposable Windows runner; same-version reinstall uses synthetic settings and SQLite only. Cross-version upgrades, rollback, real Windows 11 hardware, AI models, microphone and playback are not tested.'
+    note = 'Disposable Windows runner; same-version reinstall and cross-version uninstall/reinstall rollback use synthetic settings and populated SQLite only. Real device upgrade/rollback, actual backup restore, AI models, microphone and playback are not tested.'
 }
 $app = $null
 $failure = $null
@@ -61,6 +62,52 @@ function Get-FixtureHash([string]$Path) {
     return (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash
 }
 
+function Invoke-PinnedPriorInstaller {
+    if ((Get-FixtureHash $priorInstaller).ToLowerInvariant() -ne $prior.installer_sha256) {
+        throw 'Prior installer bytes changed after verification.'
+    }
+    Invoke-QuietInstaller $priorInstaller "/S /D=$installRoot"
+}
+function Remove-TestInstallation {
+    $uninstaller = Join-Path $installRoot 'uninstall.exe'
+    if (-not (Test-Path -LiteralPath $uninstaller -PathType Leaf)) { throw 'Installed uninstaller not found.' }
+    Assert-OrdinaryFixtureFile $uninstaller
+    Invoke-QuietInstaller $uninstaller '/S'
+    $deadline = [DateTime]::UtcNow.AddSeconds(30)
+    while ((Test-Path -LiteralPath $binary) -and [DateTime]::UtcNow -lt $deadline) {
+        Start-Sleep -Milliseconds 500
+    }
+    if (Test-Path -LiteralPath $binary) { throw 'Application executable remained after silent uninstall.' }
+}
+function Assert-InstalledIdentity([string]$Digest, [string]$Version) {
+    if ((Get-FixtureHash $binary).ToLowerInvariant() -ne $Digest -or (Get-PeMachine $binary) -ne 0x8664) {
+        throw 'Installed binary differs from pinned x64 application.'
+    }
+    $info = (Get-Item -LiteralPath $binary).VersionInfo
+    $v = [version]$Version
+    if ($info.ProductMajorPart -ne $v.Major -or $info.ProductMinorPart -ne $v.Minor -or $info.ProductBuildPart -ne $v.Build) {
+        throw 'Installed application version differs from expected.'
+    }
+}
+function Assert-SyntheticState($Expected) {
+    foreach ($file in $Expected.Keys) {
+        if ((Get-FixtureHash $file) -ne $Expected[$file]) { throw 'Installer operation changed synthetic state bytes.' }
+    }
+}
+function Assert-SettingsState {
+    if ((Get-FixtureHash $settings) -ne $hashes[$settings] -or
+        (Get-FixtureHash $backup) -ne $hashes[$backup]) { throw 'Startup changed synthetic settings bytes.' }
+}
+function Assert-TestLiveness($Process) {
+    Start-Sleep -Seconds 8
+    $Process.Refresh()
+    if ($Process.HasExited) { throw 'Test application exited during startup.' }
+}
+function Invoke-SyntheticKnowledge([string]$Action) {
+    node scripts/synthetic-knowledge.mjs $Action $db
+    if ($LASTEXITCODE -ne 0) { throw 'Synthetic knowledge integrity or revision check failed.' }
+}
+
 function Get-PeMachine([string]$Executable) {
     $stream = [System.IO.File]::OpenRead($Executable)
     $reader = [System.IO.BinaryReader]::new($stream)
@@ -79,6 +126,14 @@ function Get-PeMachine([string]$Executable) {
 }
 
 try {
+    $priorJson = node scripts/prior-candidate.mjs $expectedVersion $PriorDirectory
+    if ($LASTEXITCODE -ne 0) { throw 'Prior candidate verification failed.' }
+    $prior = $priorJson | ConvertFrom-Json
+    $priorInstaller = Join-Path $PriorDirectory $prior.installer_filename
+    Assert-OrdinaryFixtureFile $priorInstaller
+    $report.prior_candidate = $prior
+    $report.engineering.prior_candidate_verified = 'PASS'
+
     $installers = @(Get-ChildItem -LiteralPath $InstallerDirectory -Filter '*_x64-setup.exe' -File)
     if ($installers.Count -ne 1) { throw 'Expected exactly one x64 NSIS setup executable.' }
     $installer = $installers[0]
@@ -225,6 +280,85 @@ try {
     if ((Get-FixtureHash $settings) -ne $hashes[$settings] -or
         (Get-FixtureHash $backup) -ne $hashes[$backup]) { throw 'Restart changed saved synthetic settings.' }
     $report.engineering.reinstall_startup_liveness = 'PASS'
+
+    # Exercise an actual prior executable on the disposable runner. The
+    # current installer smoke above creates a fresh empty fixture database.
+    # Uninstall/reinstall is deliberate: no in-place downgrade is assumed.
+    Stop-TestAssistant $app
+    $app = $null
+    # SQLite may safely rewrite header/transaction metadata during launch.
+    # Compare state bytes around stopped installer operations; settings remain
+    # byte-identical and populated knowledge is checked semantically on launch.
+    Assert-SettingsState
+    $hashes[$db] = Get-FixtureHash $db
+    Remove-TestInstallation
+    Assert-SyntheticState $hashes
+    Invoke-PinnedPriorInstaller
+    Assert-InstalledIdentity $prior.installed_application_sha256 $prior.version
+    Assert-SyntheticState $hashes
+    $app = Start-Process -FilePath $binary -WorkingDirectory $installRoot -PassThru
+    Assert-TestLiveness $app
+    Stop-TestAssistant $app
+    $app = $null
+    Assert-SettingsState
+
+    # Populate the stopped prior installation's SQLite schema with exactly
+    # one non-personal chunk plus fingerprint/revision metadata.
+    Invoke-SyntheticKnowledge 'seed'
+    # Start the old version with populated state before establishing the backup.
+    $app = Start-Process -FilePath $binary -WorkingDirectory $installRoot -PassThru
+    Assert-TestLiveness $app
+    Stop-TestAssistant $app
+    $app = $null
+    Assert-SettingsState
+    Invoke-SyntheticKnowledge 'verify'
+    $report.engineering.prior_startup_liveness = 'PASS'
+    foreach ($file in $files) { $hashes[$file] = Get-FixtureHash $file }
+    $archive = Join-Path $env:RUNNER_TEMP ('voice-upgrade-backup-' + [guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Path $archive | Out-Null
+    $backupHashes = @{}
+    foreach ($file in $files) {
+        $copy = Join-Path $archive ([IO.Path]::GetFileName($file))
+        if (Test-Path -LiteralPath $copy) { throw 'Unexpected existing backup file.' }
+        Copy-Item -LiteralPath $file -Destination $copy
+        $backupHashes[$copy] = Get-FixtureHash $copy
+        if ($backupHashes[$copy] -ne $hashes[$file]) { throw 'Synthetic backup did not match original.' }
+    }
+    $report.engineering.upgrade_backup_verified = 'PASS'
+
+    # Upgrade the installed prior version directly, without manually uninstalling.
+    Invoke-QuietInstaller $installer.FullName "/S /D=$installRoot"
+    Assert-InstalledIdentity $report.application_sha256 $expectedVersion
+    Assert-SyntheticState $hashes
+    Invoke-SyntheticKnowledge 'verify'
+    $report.engineering.upgrade_state_preserved = 'PASS'
+    $app = Start-Process -FilePath $binary -WorkingDirectory $installRoot -PassThru
+    Assert-TestLiveness $app
+    Stop-TestAssistant $app
+    $app = $null
+    Assert-SettingsState
+    Invoke-SyntheticKnowledge 'verify'
+    $hashes[$db] = Get-FixtureHash $db
+    $report.engineering.upgrade_startup_liveness = 'PASS'
+
+    # Roll back by uninstalling the newer build then reinstalling the pinned
+    # prior package. Do not overwrite or restore app state: it must survive.
+    Remove-TestInstallation
+    Assert-SyntheticState $hashes
+    Invoke-PinnedPriorInstaller
+    Assert-InstalledIdentity $prior.installed_application_sha256 $prior.version
+    Assert-SyntheticState $hashes
+    Invoke-SyntheticKnowledge 'verify'
+    Assert-SyntheticState $backupHashes
+    $report.engineering.rollback_state_preserved = 'PASS'
+    $app = Start-Process -FilePath $binary -WorkingDirectory $installRoot -PassThru
+    Assert-TestLiveness $app
+    Stop-TestAssistant $app
+    $app = $null
+    Assert-SettingsState
+    Invoke-SyntheticKnowledge 'verify'
+    Assert-SyntheticState $backupHashes
+    $report.engineering.rollback_startup_liveness = 'PASS'
 } catch {
     $failure = $_.Exception.Message
 } finally {
