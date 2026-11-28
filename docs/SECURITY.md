@@ -15,3 +15,14 @@
 - Current settings and backups are bounded and validated; a corrupt configuration cannot overwrite the most recent valid backup. Explicit backup recovery preserves the previous file under a unique settings-write directory and never alters the knowledge store. Recovery directories and config backups are plaintext private configuration, not support artifacts; restrict file access. A crash during a Windows rename can leave staged files for manual recovery; automatic restoration is intentionally not performed. Use one running app instance when changing settings.
 
 - Performance profiles limit requested chat context and answer budget and TTS emitted audio count/encoded bytes; server resource allocation remains outside application enforcement. Balanced/Responsive retain at most one CPU Whisper context, not audio or transcription state, keyed by path/size/modification time and config generation. Low memory does not retain it; settings changes invalidate the cache. The frontend queue independently enforces fixed maximum count and encoded bytes. Diagnostic latency samples contain at most eight turns' mode, outcome, durations, cache status and counters only; no payloads. No playback success is inferred from WAV receipt, and emitted-chunk completion is not full-text speech validation.
+
+- Local document preview (v0.11): only explicitly chosen TXT/MD/CSV/JSON
+  and DOCX are read. The WebView validates bounded ZIP headers, entry count,
+  main document part sizes, compression, CRC and XML; DTDs, entity
+  declarations, processing instructions, encrypted/unsupported archives
+  and oversize text are rejected. It does not resolve external relationships,
+  render document HTML or execute macros. Only editable user-reviewed text
+  is sent to the local embedding pipeline on explicit Add to knowledge.
+  Complex Word hidden-style semantics are not interpreted; inspect the draft
+  before indexing. No document bytes, text or filenames are added to logs,
+  CI or support archives by this importer. See [format limits](DOCUMENT-IMPORT.md).

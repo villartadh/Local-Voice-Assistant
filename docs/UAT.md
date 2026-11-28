@@ -35,6 +35,18 @@ Primary release gate: run all cases against the precise packaged version, Window
 - [ ] On a stopped isolated test profile, back up current settings/backup/SQLite (include WAL/SHM if present), hash and verify the copy, then validate restored config, database integrity, source counts and fingerprint without modifying original.
 - [ ] On a disposable profile, verify both exact prior and new candidate installers and data compatibility, run cross-version upgrade and isolated rollback, and confirm recovery preserves original settings and knowledge. Neither same-version CI reinstall nor hosted synthetic cross-version rehearsal counts as physical UAT.
 
+## v0.11 Word import extension (WIN-022)
+On the actual Windows 11 WebView2, use a **synthetic** Word DOCX with
+paragraphs, escaped text, table cells and Filipino/Cebuano characters.
+Verify extracted draft locally, editing, no indexing or model request
+before Add to knowledge, confirmed replacement, real local embedding
+and retrieval after adding, and no source changes on malformed,
+oversized, password-protected or declined imports. Use a synthetic
+external hyperlink and confirm it is never opened or fetched. Verify
+plain-text import remains supported. Follow [the format limits](DOCUMENT-IMPORT.md).
+Record observations under WIN-022; no new historical ledger IDs or
+synthetic CI results are treated as human acceptance.
+
 ## Per-scenario acceptance record (G7)
 Keep all checklist cases pending until run on the actual target device.
 For every case, assign a stable scenario ID (e.g. WIN-001), and record:

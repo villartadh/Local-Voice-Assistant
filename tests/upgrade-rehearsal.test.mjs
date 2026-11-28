@@ -60,7 +60,8 @@ test('versioned prior pin is exact and cannot be silently replaced or inherited'
  assert.equal(p.run_id,'46195286181');
  for(const key of Object.keys(p))assert.throws(()=>verifyPriorIdentity('0.10.0',{...p,[key]:'different'}),/differs/);
  assert.throws(()=>verifyPriorIdentity('0.10.0',{...p,unreviewed:true}),/differs/);
- assert.throws(()=>priorPin('0.11.0'),/No reviewed/);
+ assert.equal(priorPin('0.11.0').version,'0.10.0');
+ assert.throws(()=>priorPin('0.12.0'),/No reviewed/);
  assert.throws(()=>priorPin('__proto__'),/No reviewed/);
 });
 test('v0.10 manifest requires seven cross-version checks and exact prior identity',t=>{
