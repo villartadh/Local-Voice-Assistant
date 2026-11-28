@@ -123,13 +123,13 @@ fn archive(report: &Report) -> Result<Vec<u8>> {
         let crc = crc32fast::hash(data);
         let size = data.len() as u32;
         put32(&mut out, 0x04034b50); put16(&mut out, 20);
-        // flags/method/time zero, DOS date 1980-01-01
-        put16(&mut out, 0); put16(&mut out, 0); put16(&mut out, 0); put16(&mut out, 0x21);
+        // flags/method/time zero, DOS date 2000-01-01 (avoid epoch-boundary conversions)
+        put16(&mut out, 0); put16(&mut out, 0); put16(&mut out, 0); put16(&mut out, 0x2821);
         put32(&mut out, crc); put32(&mut out, size); put32(&mut out, size);
         put16(&mut out, name.len() as u16); put16(&mut out, 0);
         out.extend(name); out.extend(data);
         put32(&mut central, 0x02014b50); put16(&mut central, 20); put16(&mut central, 20);
-        put16(&mut central, 0); put16(&mut central, 0); put16(&mut central, 0); put16(&mut central, 0x21);
+        put16(&mut central, 0); put16(&mut central, 0); put16(&mut central, 0); put16(&mut central, 0x2821);
         put32(&mut central, crc); put32(&mut central, size); put32(&mut central, size);
         put16(&mut central, name.len() as u16); put16(&mut central, 0); put16(&mut central, 0);
         put16(&mut central, 0); put16(&mut central, 0); put32(&mut central, 0); put32(&mut central, offset);
@@ -208,12 +208,27 @@ mod tests {
             pos += 30+n+size;
         }
         assert_eq!(content[1], format!("{:x}  report.json\n", Sha256::digest(content[0])).as_bytes());
-        assert_eq!(read32(pos), 0x02014b50);
+        let central_start = pos;
+        let mut local_offset = 0;
+        for expected in ["report.json", "report.sha256"] {
+            assert_eq!(read32(pos), 0x02014b50);
+            let n = read16(pos+28);
+            assert_eq!(&bytes[pos+46..pos+46+n], expected.as_bytes());
+            assert_eq!(read32(pos+42), local_offset);
+            assert_eq!(read32(pos+16), read32(local_offset+14));
+            assert_eq!(read32(pos+24), read32(local_offset+22));
+            assert_eq!(read16(pos+30), 0);
+            assert_eq!(read16(pos+32), 0);
+            local_offset += 30 + read16(local_offset+26) + read32(local_offset+18);
+            pos += 46+n;
+        }
+        assert_eq!(local_offset, central_start);
         let end = bytes.len()-22;
+        assert_eq!(pos, end);
         assert_eq!(read32(end), 0x06054b50);
         assert_eq!(read16(end+10), 2);
-        assert_eq!(read32(end+16), pos);
-        assert_eq!(read32(end+12), end-pos);
+        assert_eq!(read32(end+16), central_start);
+        assert_eq!(read32(end+12), end-central_start);
     }
     #[cfg(windows)]
     #[test]
@@ -231,10 +246,14 @@ mod tests {
         assert_eq!(fs::read(&first).unwrap(), original);
         let destination = root.0.join("extracted");
         let powershell = PathBuf::from(std::env::var_os("SystemRoot").unwrap()).join("System32/WindowsPowerShell/v1.0/powershell.exe");
+        // Exercise Windows' independent .NET ZIP reader directly, without
+        // relying on the PowerShell Archive scripted module or its policy.
+        // Fixture-only stdout/stderr are safe and essential for CI diagnosis.
+        let script = "$ErrorActionPreference = 'Stop'; Add-Type -AssemblyName System.IO.Compression.FileSystem; [System.IO.Compression.ZipFile]::ExtractToDirectory($env:VOICE_TEST_ZIP, $env:VOICE_TEST_DEST)";
         let output = std::process::Command::new(powershell)
-            .args(["-NoProfile", "-NonInteractive", "-Command", "Expand-Archive -LiteralPath $env:VOICE_TEST_ZIP -DestinationPath $env:VOICE_TEST_DEST -ErrorAction Stop"])
+            .args(["-NoProfile", "-NonInteractive", "-Command", script])
             .env("VOICE_TEST_ZIP", &first).env("VOICE_TEST_DEST", &destination).output().unwrap();
-        assert!(output.status.success(), "Windows archive reader rejected support ZIP");
+        assert!(output.status.success(), "Windows archive reader rejected support ZIP: stdout={} stderr={}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
         assert_eq!(fs::read_dir(&destination).unwrap().count(), 2);
         let content = fs::read(destination.join("report.json")).unwrap();
         assert_eq!(fs::read_to_string(destination.join("report.sha256")).unwrap(), format!("{:x}  report.json\n", Sha256::digest(&content)));
