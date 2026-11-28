@@ -31,3 +31,7 @@ test('setup never marks services ready without evidence',()=>{
  assert.equal(r.textReady,false);assert.equal(r.voiceInputReady,false);assert.equal(r.voiceOutputConfirmed,false);
  assert.equal(r.checks.find(x=>x.name==='Chat model').status,'unconfirmed');
 });
+test('installed model picker deduplicates and excludes cloud identifiers',async()=>{
+ const {selectableLocalModels}=await import('../src/contracts.ts');
+ assert.deepEqual(selectableLocalModels(['qwen3:1.7b','qwen3:1.7b','org/chat:latest','example:cloud','example-CLOUD','https://remote','bad model','']),['org/chat:latest','qwen3:1.7b']);
+});

@@ -3,6 +3,9 @@ Primary release gate: run all cases against the precise packaged version, Window
 
 - [ ] Clean install and uninstall; verify source adapter and installer version.
 - [ ] First launch opens Setup; save local settings, check service readiness, close Settings, and relaunch without auto-opening it. Test corrupt config recovery and text-only setup.
+- [ ] Scan models with no configured Whisper path; confirm no saved settings changed. Select the managed model and installed chat tag; save explicitly.
+- [ ] In the packaged setup console, decline all downloads and verify no files created. Approve Whisper once, verify SHA-256, retry and verify reuse. Existing invalid file must remain unchanged; interrupted download must not become a valid final model.
+- [ ] Missing Ollama, stopped Ollama, existing model, custom endpoint, restricted PowerShell policy, and optional embedding/vision downloads; confirm no automatic service start or system-policy change.
 - [ ] Routine launch with no taskbar main window; tray Settings and Show assistant.
 - [ ] Ctrl+Alt+Z press/release across applications; no stuck capture after key release.
 - [ ] On-screen microphone; no audio written to disk; disable microphone permission and recover gracefully.

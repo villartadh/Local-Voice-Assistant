@@ -548,7 +548,9 @@ async fn ingest_source(
 }
 #[tauri::command]
 async fn diagnostics(state: State<'_, Engine>) -> Result<Value, String> {
-    let c = state.cfg();
+    diagnostics_for_config(&state.cfg()).await
+}
+async fn diagnostics_for_config(c: &Config) -> Result<Value, String> {
     let http = voice_core::client().map_err(err)?;
     let ollama = voice_core::local_endpoint(&c.ollama_url).map_err(err)?;
     let tts = voice_core::local_endpoint(&c.tts_url).map_err(err)?;
@@ -585,6 +587,55 @@ async fn diagnostics(state: State<'_, Engine>) -> Result<Value, String> {
         json!({"whisper_file_exists":whisper,"ollama_reachable":models.is_some(),"available_models":models.unwrap_or_default(),
         "tts_health_endpoint_ok":tts_health,"version":env!("CARGO_PKG_VERSION"),"platform":std::env::consts::OS,"strict_loopback":true}),
     )
+}
+// Discovery is read-only. It checks the draft config, not the saved config.
+#[tauri::command]
+async fn scan_local_setup(window: tauri::WebviewWindow, config: Config) -> Result<Value, String> {
+    if window.label() != "settings" {
+        return Err("Local setup is only available from Settings.".into());
+    }
+    config.validate().map_err(err)?;
+    let health = diagnostics_for_config(&config).await?;
+    let managed = if cfg!(target_os = "windows") {
+        window.app_handle().path().local_data_dir().ok()
+            .map(|p| p.join("LocalVoiceAssistant").join("models").join("ggml-base.bin"))
+            .filter(|p| p.is_file())
+            .map(|p| p.to_string_lossy().into_owned())
+    } else {
+        None
+    };
+    Ok(json!({"health": health, "managed_whisper_path": managed}))
+}
+
+// Fixed packaged script only. Never accept executable paths or arguments from
+// the webview, AI models, or conversation content. No execution policy bypass.
+#[tauri::command]
+fn launch_windows_model_setup(window: tauri::WebviewWindow) -> Result<(), String> {
+    if window.label() != "settings" {
+        return Err("Local setup is only available from Settings.".into());
+    }
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        let script = window.app_handle().path().resolve(
+            "setup-models.ps1", tauri::path::BaseDirectory::Resource).map_err(err)?;
+        if !script.is_file() {
+            return Err("Packaged model setup script was not found. Use the manual setup instructions.".into());
+        }
+        let system_root = std::env::var_os("SystemRoot").ok_or("Windows SystemRoot is missing")?;
+        let powershell = PathBuf::from(system_root).join("System32").join("WindowsPowerShell").join("v1.0").join("powershell.exe");
+        std::process::Command::new(powershell)
+            .args(["-NoProfile", "-NoExit", "-File"])
+            .arg(script)
+            .creation_flags(0x00000010) // CREATE_NEW_CONSOLE
+            .spawn()
+            .map_err(err)?;
+        Ok(())
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        Err("Guided model setup is available on Windows only.".into())
+    }
 }
 pub fn run() {
     let talk = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::KeyZ);
@@ -692,7 +743,9 @@ pub fn run() {
             list_sources,
             delete_source,
             ingest_source,
-            diagnostics
+            diagnostics,
+            scan_local_setup,
+            launch_windows_model_setup
         ])
         .run(tauri::generate_context!())
         .expect("Voice Assistant failed to start");
