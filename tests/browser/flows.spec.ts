@@ -241,3 +241,18 @@ test('diagnostics preview validates backup, preserves privacy and clears the loc
  await expect(page.getByText('Saved services checked',{exact:true})).toHaveCount(0);
  await expect(page.getByText('No live check is recorded.',{exact:false})).toBeVisible();
 });
+
+test('performance profile saves and simulated missing playback stays unmeasured',async({page})=>{
+ await page.goto('/?settings=1&demoPerformance=1');
+ await page.getByRole('button',{name:'Performance',exact:true}).click();
+ await expect(page.getByRole('radio',{name:/Balanced/})).toBeChecked();
+ await page.getByRole('radio',{name:/Low memory/}).check();
+ await page.getByRole('button',{name:'Save performance profile'}).click();
+ await expect(page.getByRole('status')).toContainText('Settings saved.');
+ await expect(page.getByText('UI preview only — measurements, if displayed, are simulated.',{exact:false})).toBeVisible();
+ await expect(page.locator('.latency-row').filter({hasText:'First audio ready'})).toContainText('1.10 s');
+ await expect(page.locator('.latency-row').filter({hasText:'First playback started'})).toContainText('Not measured');
+ await page.getByRole('button',{name:'Config',exact:true}).click();
+ await page.getByRole('button',{name:'Performance',exact:true}).click();
+ await expect(page.getByRole('radio',{name:/Low memory/})).toBeChecked();
+});

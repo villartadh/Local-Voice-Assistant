@@ -1,7 +1,7 @@
 import {useEffect,useRef,useState,type FormEvent} from 'react';
 import packageInfo from '../package.json';
 import {native,command,subscribe} from './bridge';
-import {applyEvent,emptyTurn,defaultConfig,setupReadiness,selectableLocalModels,hotkeyProfiles,microphoneStatus,knowledgeCompatibility,diagnosticAdvice,diagnosticEventLabel,type SessionReport,type KnowledgeSearchReport,type InputDevices,type HotkeyStatus,type LocalSetup,type Config,type KnowledgeSource,type Diagnostics,type VoiceEvent} from './contracts';
+import {applyEvent,emptyTurn,defaultConfig,setupReadiness,selectableLocalModels,hotkeyProfiles,microphoneStatus,knowledgeCompatibility,diagnosticAdvice,diagnosticEventLabel,performanceProfiles,durationLabel,type SessionReport,type KnowledgeSearchReport,type InputDevices,type HotkeyStatus,type LocalSetup,type Config,type KnowledgeSource,type Diagnostics,type VoiceEvent} from './contracts';
 import {OrderedAudio} from './player';
 const labels={idle:'Ready to listen',starting:'Opening microphone…',listening:'Listening…',processing:'Transcribing…',thinking:'Thinking…',speaking:'Speaking…',error:'Needs attention'};
 const tools=[
@@ -26,6 +26,7 @@ function Orb(){
  const [hotkeys,setHotkeys]=useState<HotkeyStatus|null>(null);
  const [approvalBusy,setApprovalBusy]=useState(false);
  const submittedApproval=useRef<number|null>(null);
+ const playbackReported=useRef<number|null>(null);
  const current=useRef(0);const audio=useRef<HTMLAudioElement|null>(null);const objectURL=useRef<string|null>(null);const settle=useRef<(()=>void)|null>(null);
  const held=useRef<'pointer'|'keyboard'|null>(null);const manualChain=useRef<Promise<void>>(Promise.resolve());const player=useRef<OrderedAudio|null>(null);
  const stop=()=>{audio.current?.pause();audio.current=null;if(objectURL.current)URL.revokeObjectURL(objectURL.current);objectURL.current=null;settle.current?.();settle.current=null;};
@@ -33,16 +34,19 @@ function Orb(){
    const bytes=Uint8Array.from(atob(wav),c=>c.charCodeAt(0));
    const url=URL.createObjectURL(new Blob([bytes],{type:'audio/wav'}));objectURL.current=url;
    const a=new Audio(url);audio.current=a;
+   const playTurn=current.current;
+   a.onplaying=()=>{if(current.current===playTurn&&playbackReported.current!==playTurn){playbackReported.current=playTurn;void command('report_playback_started',{turn:playTurn}).catch(()=>{});}};
    try{await new Promise<void>((resolve,reject)=>{settle.current=resolve;a.onended=()=>resolve();a.onerror=()=>reject(new Error('Audio decode failed'));a.play().catch(reject);});}
    finally{if(objectURL.current===url){URL.revokeObjectURL(url);objectURL.current=null;audio.current=null;settle.current=null;}}
- },stop,(active,error)=>{setSpeaking(active);setAudioError(error||'');});}
+ },stop,(active,error)=>{setSpeaking(active);setAudioError(error||'');},id=>{void command('report_playback_finished',{turn:id}).catch(()=>{});});}
  useEffect(()=>{
    let cleanup:(()=>void)|undefined;let disposed=false;
    const onEvent=(e:VoiceEvent)=>{
       if(e.turn<current.current)return;
       if(e.turn>current.current||e.kind==='reset'){current.current=e.turn;player.current?.reset(e.turn);setUiError('');submittedApproval.current=null;setApprovalBusy(false);}
       if(e.kind==='approval'){submittedApproval.current=null;setApprovalBusy(false);}
-      if(e.kind==='audio'){const data=e.data as {index:number;wav:string};player.current?.enqueue(e.turn,data.index,data.wav);}
+      if(e.kind==='done'){const count=(e.data as {audio_chunks?:number}|null)?.audio_chunks??0;player.current?.finishInput(e.turn,count);}
+      if(e.kind==='audio'){const data=e.data as {index:number;wav:string};if(player.current?.enqueue(e.turn,data.index,data.wav)==='limited')setUiError('Audio queue limit reached. Text remains available.');}
       if(e.kind==='error')player.current?.reset(e.turn);
       setTurn(state=>applyEvent(state,e));
    };
@@ -119,7 +123,7 @@ function Settings(){
  const clearJournal=()=>{if(confirm('Clear the in-memory diagnostic journal and last service check? Previously exported files are not deleted.'))void task(async()=>{await command('clear_diagnostic_journal');setHealth(null);await refreshSession();setNotice('Diagnostic journal cleared.');})};
  const exportReport=()=>task(async()=>{setSupportFile('');setSupportFile(await command<string>('export_session_report'));setNotice(native?'Created a local support ZIP containing only report.json and its SHA-256 checksum. Nothing was uploaded.':'Simulated export. No support ZIP was created.');});
  const restoreBackup=()=>{if(confirm('Restore the validated previous settings backup? Current settings will be preserved locally, unsaved changes discarded, and any current turn cancelled.'))void task(async()=>{const c=await command<Config>('restore_settings_backup');setConfig(c);setSavedProfile(c.hotkey_profile);setSavedModel(c.embedding_model);setHealth(null);setReport(null);await refreshSession();setNotice('Settings backup restored. Restart the assistant if the shortcut profile changed.');})};
- useEffect(()=>{if(tab==='Diagnostics'&&loaded)void task(refreshSession);},[tab,loaded]);
+ useEffect(()=>{if((tab==='Diagnostics'||tab==='Performance')&&loaded)void task(refreshSession);},[tab,loaded]);
  const saveAndCheck=()=>task(async()=>{setHealth(null);await command('set_config',{config});setSavedProfile(config.hotkey_profile);setSavedModel(config.embedding_model);setReport(null);setHealth(await command<Diagnostics>('diagnostics'));setNotice('Settings saved and checked. AI services are not automatically downloaded.');});
  const add=()=>{const existing=sources.find(s=>s.name===name.trim());if(existing&&!confirm('Replace the existing source with the same name?'))return;void task(async()=>{setReport(null);try{const count=await command<number>('ingest_source',{name:name.trim(),text,expectedRevision:existing?.revision??null});setNotice('Stored '+count+' chunks.');setName('');setText('');}finally{await refresh();}})};
  const remove=(source:KnowledgeSource)=>{if(confirm('Delete '+source.name+' and all its chunks?'))void task(async()=>{setReport(null);try{await command('delete_source',{name:source.name,revision:source.revision});setNotice('Source deleted.');}finally{await refresh();}})};
@@ -127,7 +131,7 @@ function Settings(){
  const search=()=>task(async()=>{setReport(null);setReport(await command<KnowledgeSearchReport>('search_knowledge_preview',{query:query.trim()}));});
  const field=(key:keyof Config,label:string,help:string)=><label className="field" key={key}><span>{label}</span><input disabled={busy||!loaded} value={String(config[key])} onChange={e=>set(key,e.target.value as never)}/><small>{help}</small></label>;
  const readiness=setupReadiness(config,health);
- return <main className="settings-window"><aside className="sidebar"><div className="settings-brand"><div className="sidebar-logo"><Icon name="wave" size={25}/></div><div><strong>Local Assistant</strong><small>SETTINGS · v{packageInfo.version}</small></div></div><nav>{['Setup','Config','Voice & hotkeys','Tools','Knowledge','Diagnostics'].map(t=><button key={t} disabled={busy||!loaded} className={t===tab?'active':''} onClick={()=>{setTab(t);setHealth(null);setInventory(null);setNotice('');setError('')}}>{t}</button>)}</nav><div className="privacy-card"><Icon name="shield" size={22}/><strong>Local by design</strong><small>Models use loopback only. Sensitive tools require approval.</small></div>{!native&&<a href="/">Back to UI preview</a>}</aside>
+ return <main className="settings-window"><aside className="sidebar"><div className="settings-brand"><div className="sidebar-logo"><Icon name="wave" size={25}/></div><div><strong>Local Assistant</strong><small>SETTINGS · v{packageInfo.version}</small></div></div><nav>{['Setup','Config','Voice & hotkeys','Tools','Knowledge','Performance','Diagnostics'].map(t=><button key={t} disabled={busy||!loaded} className={t===tab?'active':''} onClick={()=>{setTab(t);setHealth(null);setInventory(null);setNotice('');setError('')}}>{t}</button>)}</nav><div className="privacy-card"><Icon name="shield" size={22}/><strong>Local by design</strong><small>Models use loopback only. Sensitive tools require approval.</small></div>{!native&&<a href="/">Back to UI preview</a>}</aside>
  <section className="settings-content"><header className="settings-header"><div><span className="eyebrow">PERSONALIZE YOUR ASSISTANT</span><h1>{tab}</h1></div><span className="local-label"><span className="brand-dot"/>{native?'LOCAL':'PREVIEW'}</span></header>
  {tab==='Setup'&&<>
  <div className="setup-intro"><div className="setup-icon"><Icon name="wave" size={30}/></div><div><h2>Get your local assistant ready</h2><p>Connect the models already installed on this computer. Nothing is downloaded or sent to the cloud by these checks.</p></div></div>
@@ -151,6 +155,18 @@ function Settings(){
  <div className="section-box"><h2>Sources <span className="count">{sources.length}</span></h2><button disabled={busy} onClick={()=>void task(async()=>{setReport(null);await refresh()})}>Refresh sources</button>{!sources.length&&<p className="description">No sources yet.</p>}{sources.map(s=><div key={s.name} className="source"><div><strong>{s.name}</strong><small>{s.chunks} chunks · {s.model} · {Math.ceil(s.indexed_bytes/1024)} KB indexed text</small><small>{knowledgeCompatibility(s,savedModel)}</small></div><div className="source-actions"><button disabled={busy} onClick={()=>reindex(s)}>Re-index</button><button disabled={busy} className="danger" onClick={()=>remove(s)}>Delete</button></div></div>)}</div>
  <div className="section-box"><h2>Test knowledge search</h2><p className="description">Inspect matches directly without asking the chat model. Uses saved settings.{!native?' Simulated substring search in UI preview.':''}</p><label className="field"><span>Search query</span><input disabled={busy} value={query} onChange={e=>{setQuery(e.target.value);setReport(null)}} placeholder="What is in my notes?"/></label><button className="primary" disabled={busy||!query.trim()} onClick={search}>Search knowledge</button>
  {report&&<div className="search-results"><p className="description">Model: {report.model} · {report.skipped_sources} skipped sources · {report.invalid_chunks} invalid chunks</p>{!report.hits.length&&<p>No matching indexed sources.</p>}{report.hits.map(h=><div className="knowledge-hit" key={JSON.stringify([h.source,h.chunk])}><strong>{h.source} · chunk {h.chunk}</strong><small>{(h.score*100).toFixed(0)}% similarity (not confidence)</small><p>{h.text}</p></div>)}</div>}</div></>}
+ {tab==='Performance'&&<>
+ <p className="description">Tune local memory and responsiveness without changing your selected AI models. Results depend on your real hardware and services.</p>
+ <div className="section-box"><h2>Hardware profile</h2>
+ {performanceProfiles.map(p=><label className="performance-option" key={p.id}><input type="radio" name="performance-profile" checked={config.performance_profile===p.id} disabled={busy||!loaded} onChange={()=>set('performance_profile',p.id)}/><div><strong>{p.label}</strong><p>{p.description}</p><small>{p.context.toLocaleString()} context tokens · {p.response} reply tokens · up to {p.threads} Whisper threads · {p.cache?'One cached Whisper model':'No Whisper cache'} · Ollama: {p.keepAlive}</small></div></label>)}
+ <button className="primary" disabled={busy||!loaded} onClick={save}>Save performance profile</button><p className="description">Applies to the next turn. Speech is capped by the profile's chunk and encoded-audio budgets; text remains available if speech reaches its limit.</p></div>
+ <div className="section-box"><h2>Recent latency measurements</h2><button disabled={busy} onClick={()=>void task(refreshSession)}>Refresh measurements</button>
+ <p className="description">{native?'Monotonic timings from real turns in this running session.':'UI preview only — measurements, if displayed, are simulated.'} Voice timings start on release; typed timings start on submission. Audio-ready is not playback-started. Backend completion excludes the remaining playback time; emitted audio completion measures only the audio actually queued.</p>
+ {!session?.latency_samples.length&&<p>No measurements yet. Speak or type a message, then refresh.</p>}
+ {session&&[...session.latency_samples].reverse().map(m=><div className="latency-card" key={m.turn}><div className="toggle-row"><strong>Turn {m.turn} · {m.mode}</strong><small>Backend: {m.outcome}</small></div>
+ {([['Release to transcript',m.release_to_transcript_ms],['First response token',m.request_to_first_token_ms],['Chat generation incl. tools',m.chat_generation_ms],['First audio ready',m.request_to_audio_ready_ms],['First playback started',m.request_to_playback_ms],['Emitted audio finished',m.request_to_playback_finished_ms],['Backend complete',m.request_to_backend_done_ms]] as const).map(([label,value])=><div className="latency-row" key={label}><span>{label}</span><strong>{durationLabel(value)}</strong></div>)}
+ <p className="description">Whisper cache: {m.whisper_cache_hit===null?'not measured':m.whisper_cache_hit?'hit':'miss'} · {m.audio_chunks} audio chunks ready{m.speech_limited?' · Speech limited':''}</p></div>)}
+ <p className="description">No measured RAM/VRAM benchmark on this PC is implied. These figures are included in sanitized support exports.</p></div></>}
  {tab==='Diagnostics'&&<>
  <p className="description">Check saved local services and inspect the current application session. No microphone activation, inference, downloads, or external upload.</p>
  <div className="section-box"><h2>Service checks</h2><button className="primary" disabled={busy||!loaded} onClick={check}>{busy?'Checking…':'Check services'}</button>

@@ -1,5 +1,5 @@
 export type Config = {
- whisper_model:string;language:string;microphone_name:string;hotkey_profile:string;ollama_url:string;chat_model:string;embedding_model:string;vision_model:string;
+ whisper_model:string;language:string;microphone_name:string;hotkey_profile:string;performance_profile:string;ollama_url:string;chat_model:string;embedding_model:string;vision_model:string;
  tts_url:string;voice:string;tts_enabled:boolean;system_prompt:string;tools:Record<string,boolean>;allow_browser:boolean;
 }
 export type KnowledgeSource={name:string;chunks:number;model:string;revision:number;model_digest:string;dimensions:number;indexed_bytes:number};
@@ -35,7 +35,7 @@ export type VoiceEvent={turn:number;kind:string;data:unknown};
 export type Approval={nonce:number;tool:string;description:string};
 export type ToolOutcome={name:string;status:'completed'|'not_completed'};
 export const defaultConfig:Config={
- whisper_model:'',language:'auto',microphone_name:'',hotkey_profile:'ctrl-alt-z-x',ollama_url:'http://127.0.0.1:11434',chat_model:'qwen3:4b',embedding_model:'nomic-embed-text',
+ whisper_model:'',language:'auto',microphone_name:'',hotkey_profile:'ctrl-alt-z-x',performance_profile:'balanced',ollama_url:'http://127.0.0.1:11434',chat_model:'qwen3:4b',embedding_model:'nomic-embed-text',
  vision_model:'llava',tts_url:'http://127.0.0.1:8000',voice:'default',tts_enabled:true,
  system_prompt:'You are a helpful private local voice assistant. Give concise spoken answers.',
  tools:{current_time:true,search_knowledge:true,read_clipboard:false,take_screenshot:false,open_url:false,running_apps:false},allow_browser:false
@@ -103,7 +103,7 @@ export const diagnosticLabels={
 export type DiagnosticCode=keyof typeof diagnosticLabels;
 export type DiagnosticEntry={sequence:number;elapsed_ms:number;turn:number;code:DiagnosticCode};
 export type SessionReport={schema:1;version:string;platform:string;manual_uat:'PENDING';config:{current:SettingsFileState;backup:SettingsFileState};
- talk_registered:boolean;dismiss_registered:boolean;restart_required:boolean;saved_probe:SessionProbe|null;elapsed_ms:number;discarded_events:number;events:DiagnosticEntry[]};
+ talk_registered:boolean;dismiss_registered:boolean;restart_required:boolean;saved_probe:SessionProbe|null;elapsed_ms:number;discarded_events:number;events:DiagnosticEntry[];latency_samples:LatencySample[]};
 export function diagnosticAdvice(report:SessionReport):string[]{
  const advice:string[]=[];
  if(report.config.current==='invalid'||report.config.current==='unreadable'||report.config.current==='missing'){
@@ -124,3 +124,14 @@ export function diagnosticAdvice(report:SessionReport):string[]{
  return advice.length?advice:['No issue detected by these limited checks. Actual voice and model behavior still require testing.'];
 }
 export function diagnosticEventLabel(code:DiagnosticCode):string {return diagnosticLabels[code]??'Unknown diagnostic event'}
+
+export const performanceProfiles=[
+ {id:'balanced',label:'Balanced',context:4096,response:768,threads:6,cache:true,keepAlive:'5 minutes',speechChunks:16,speechMiB:32,description:'Preserves the previous text budget; caches one Whisper model after first use.'},
+ {id:'responsive',label:'Responsive',context:3072,response:384,threads:6,cache:true,keepAlive:'5 minutes',speechChunks:12,speechMiB:24,description:'Shorter replies and context, with model reuse. Try this for interactive use.'},
+ {id:'low_memory',label:'Low memory',context:2048,response:256,threads:4,cache:false,keepAlive:'Unload after request',speechChunks:8,speechMiB:16,description:'Requests lower Ollama memory use and drops Whisper after each recognition. Repeated loading may increase latency.'}
+] as const;
+export type LatencySample={turn:number;mode:'voice'|'text';outcome:'active'|'completed'|'error'|'cancelled';
+ release_to_transcript_ms:number|null;request_to_first_token_ms:number|null;chat_generation_ms:number|null;
+ request_to_audio_ready_ms:number|null;request_to_playback_ms:number|null;request_to_playback_finished_ms:number|null;request_to_backend_done_ms:number|null;
+ whisper_cache_hit:boolean|null;audio_chunks:number;speech_limited:boolean};
+export function durationLabel(ms:number|null):string {return ms===null?'Not measured':ms<1000?ms+' ms':(ms/1000).toFixed(2)+' s'}

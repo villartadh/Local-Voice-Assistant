@@ -8,6 +8,7 @@ const pretendRecovery=typeof window!=='undefined'&&new URLSearchParams(window.lo
 let saved=false;
 let backup:Config|null=pretendRecovery?{...structuredClone(defaultConfig),chat_model:'qwen3:1.7b'}:null;
 let currentInvalid=pretendRecovery;
+let demoLatency=typeof window!=='undefined'&&new URLSearchParams(window.location.search).has('demoPerformance');
 let probe:SessionProbe|null=null;
 let sequence=0;let discarded=0;
 const started=performance.now();
@@ -15,7 +16,7 @@ let journal:DiagnosticEntry[]=[];
 const log=(code:DiagnosticCode,turn=0)=>{if(journal.length>=256){journal.shift();discarded++;}journal.push({code,sequence:++sequence,elapsed_ms:Math.round(performance.now()-started),turn})};
 log('session_started');log(pretendRecovery?'config_invalid':'config_missing');log('hotkey_unavailable');
 function report():SessionReport{
- return {schema:1,version:packageInfo.version,platform:'UI preview',manual_uat:'PENDING',config:{current:currentInvalid?'invalid':saved?'valid':'missing',backup:backup?'valid':'missing'},talk_registered:false,dismiss_registered:false,restart_required:config.hotkey_profile!=='ctrl-alt-z-x',saved_probe:probe,elapsed_ms:Math.round(performance.now()-started),discarded_events:discarded,events:[...journal]};
+ return {schema:1,version:packageInfo.version,platform:'UI preview',manual_uat:'PENDING',config:{current:currentInvalid?'invalid':saved?'valid':'missing',backup:backup?'valid':'missing'},talk_registered:false,dismiss_registered:false,restart_required:config.hotkey_profile!=='ctrl-alt-z-x',saved_probe:probe,elapsed_ms:Math.round(performance.now()-started),discarded_events:discarded,events:[...journal],latency_samples:demoLatency?[{turn:1,mode:'voice',outcome:'completed',release_to_transcript_ms:350,request_to_first_token_ms:800,chat_generation_ms:950,request_to_audio_ready_ms:1100,request_to_playback_ms:null,request_to_playback_finished_ms:null,request_to_backend_done_ms:1600,whisper_cache_hit:false,audio_chunks:2,speech_limited:false}]:[]};
 }
 let sources:KnowledgeSource[]=[];
 const sourceText=new Map<string,string>();
@@ -77,7 +78,8 @@ export async function command<T=void>(name:string,args:Record<string,unknown>={}
  case 'get_config':value=structuredClone(config);break;
  case 'set_config':if(saved&&!currentInvalid)backup=structuredClone(config);config=structuredClone(args.config as Config);saved=true;currentInvalid=false;probe=null;log('config_saved');break;
  case 'get_session_report':value=report();break;
- case 'clear_diagnostic_journal':journal=[];discarded=0;probe=null;log('journal_cleared');break;
+ case 'report_playback_started':case 'report_playback_finished':break;
+ case 'clear_diagnostic_journal':journal=[];discarded=0;probe=null;demoLatency=false;log('journal_cleared');break;
  case 'export_session_report':value='UI preview — no file was created';break;
  case 'restore_settings_backup':if(!backup)throw new Error('No valid settings backup');config=structuredClone(backup);saved=true;currentInvalid=false;probe=null;log('config_recovered');reset();value=structuredClone(config);break;
  case 'start_recording':if(!recording){reset();recording=true;previewEvent('state','listening');timer=setTimeout(()=>{recording=false;previewEvent('error','Recording reached the 60-second limit and was discarded; release and try again')},new URLSearchParams(window.location.search).has('demoTimeout')?800:60000);}break;

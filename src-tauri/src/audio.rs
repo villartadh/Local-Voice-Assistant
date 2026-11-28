@@ -183,20 +183,62 @@ fn resample(x: &[f32], from: usize, to: usize) -> Vec<f32> {
         })
         .collect()
 }
-pub fn transcribe(audio: Vec<f32>, model: &str, lang: &str) -> Result<String> {
-    if model.is_empty() || !std::path::Path::new(model).is_file() {
-        bail!("Select a downloaded Whisper GGML model in Settings");
+#[derive(Debug, PartialEq, Eq)]
+struct ModelStamp {
+    path: String,
+    size: u64,
+    modified: std::time::SystemTime,
+}
+impl ModelStamp {
+    fn read(model: &str) -> Result<Self> {
+        let meta = std::fs::metadata(model).context("Select a downloaded Whisper GGML model in Settings")?;
+        if !meta.is_file() { bail!("Select a Whisper model file"); }
+        Ok(Self { path:model.into(), size:meta.len(), modified:meta.modified()? })
     }
+}
+#[derive(Default)]
+pub struct Transcriber {
+    cached: Option<(ModelStamp, WhisperContext)>,
+    generation: u64,
+}
+impl Transcriber {
+    pub fn clear(&mut self) { self.cached = None; }
+    pub fn clear_before(&mut self, generation: u64) { if self.generation < generation { self.clear(); } }
+    pub fn transcribe(&mut self, audio: Vec<f32>, model: &str, lang: &str, policy: voice_core::PerformancePolicy, generation: u64) -> Result<(String, bool)> {
+        if self.generation != generation { self.clear(); self.generation = generation; }
+        if !policy.cache_whisper { self.clear(); }
+        let stamp = match ModelStamp::read(model) {
+            Ok(stamp) => stamp,
+            Err(e) => { self.clear(); return Err(e); }
+        };
+        if self.cached.as_ref().map(|(key,_)|key) != Some(&stamp) { self.clear(); }
+        let hit = self.cached.is_some();
+        if !policy.cache_whisper {
+            let ctx = load_whisper(model)?;
+            return Ok((infer(&ctx, audio, lang, policy.whisper_threads)?, false));
+        }
+        if self.cached.is_none() {
+            let ctx = load_whisper(model)?;
+            if ModelStamp::read(model)? != stamp { bail!("Whisper model changed during loading; retry"); }
+            self.cached = Some((stamp, ctx));
+        }
+        let result = infer(&self.cached.as_ref().unwrap().1, audio, lang, policy.whisper_threads);
+        if result.is_err() { self.clear(); }
+        Ok((result?, hit))
+    }
+}
+fn load_whisper(model: &str) -> Result<WhisperContext> {
     let mut context = WhisperContextParameters::default();
     context.use_gpu(false);
-    let ctx =
-        WhisperContext::new_with_params(model, context).context("Could not load Whisper model")?;
+    WhisperContext::new_with_params(model, context).context("Could not load Whisper model")
+}
+fn infer(ctx: &WhisperContext, audio: Vec<f32>, lang: &str, threads: usize) -> Result<String> {
     let mut state = ctx.create_state()?;
     let mut params = FullParams::new(SamplingStrategy::Greedy { best_of: 1 });
     params.set_n_threads(
         std::thread::available_parallelism()
-            .map(|n| n.get().min(6) as i32)
-            .unwrap_or(4),
+            .map(|n| n.get().min(threads) as i32)
+            .unwrap_or(threads.min(4) as i32),
     );
     params.set_translate(false);
     params.set_language(if lang == "auto" { None } else { Some(lang) });
@@ -219,6 +261,18 @@ pub fn transcribe(audio: Vec<f32>, model: &str, lang: &str) -> Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn model_stamp_changes_when_model_file_changes() {
+        let path = std::env::temp_dir().join(format!("voice-model-stamp-{}-{}.tmp", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+        std::fs::write(&path, b"old").unwrap();
+        let model = path.to_str().unwrap();
+        let before = ModelStamp::read(model).unwrap();
+        std::fs::write(&path, b"changed content").unwrap();
+        let after = ModelStamp::read(model).unwrap();
+        assert_ne!(before, after);
+        std::fs::remove_file(&path).unwrap();
+        assert!(ModelStamp::read(model).is_err());
+    }
     #[test]
     fn frames_are_downmixed_sanitized_and_bounded() {
         let pcm = Mutex::new(vec![]);

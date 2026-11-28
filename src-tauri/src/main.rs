@@ -2,6 +2,7 @@
 mod audio;
 mod desktop;
 mod diagnostics;
+mod performance;
 mod runtime;
 fn main() {
     runtime::run();

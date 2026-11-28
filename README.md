@@ -1,5 +1,5 @@
 # Local Voice Assistant
-**v0.6.0 · Engineering candidate · Windows 11 x64 priority · NOT production accepted**
+**v0.7.0 · Engineering candidate · Windows 11 x64 priority · NOT production accepted**
 
 A privacy-first local desktop voice assistant built with Tauri 2, Rust, React 19, whisper-rs, cpal, Ollama, and an OpenAI-compatible local Chatterbox TTS endpoint.
 
@@ -27,7 +27,7 @@ The screenshots in [orb](docs/preview-orb.png) and [settings](docs/preview-setti
 6. `npm run tauri -- build --bundles nsis` creates an installer candidate. Windows packaging and device UAT are required before general use.
 
 Suggested initial settings for a Ryzen 7 5700G / 16 GB RAM / GTX 1050 Ti 4 GB:
-Whisper Base on CPU, Qwen3 1.7B first (4B if latency is acceptable), Chatterbox Nano CPU, short chat context (4096 tokens). The optional vision model is slower and may evict other models. This is a hardware recommendation, not a measured benchmark.
+Whisper Base on CPU, Qwen3 1.7B first (4B if latency is acceptable), Chatterbox Nano CPU. Start with the Responsive profile (3072 context and 384 reply tokens), or Low memory if memory pressure is high. The optional vision model is slower and may evict other models. These are tuning suggestions, not measured benchmarks.
 
 ## Engineering checks
 ```sh
@@ -41,6 +41,19 @@ cargo test --locked --manifest-path src-tauri/Cargo.toml
 node scripts/gate.mjs --profile full
 ```
 The web UI can be opened via `npm run dev` for design review; it is explicitly labeled preview and does not implement actual voice/AI flows. Windows 11 x64 is the current release target: native microphone, real models, playback, hotkeys, privacy, and device UAT remain required. Other native platform acceptance is deferred; portable core regressions remain active. macOS and Linux adapters are preliminary, with Linux screen capture unavailable in this candidate.
+
+## Performance settings (v0.7.0)
+Settings → Performance provides three explicit profiles. They apply to the next turn, do not pull or change your selected models, and request Ollama limits (server-level scheduling and resource behavior are outside the app's control).
+
+| Profile | Context / output token budget | Whisper threads / cache | Ollama keep-alive | Speech bound (chunks / encoded MiB) |
+|---|---|---|---|---|
+| Balanced (default) | 4096 / 768 | up to 6 / one model | 5m | 16 / 32 |
+| Responsive | 3072 / 384 | up to 6 / one model | 5m | 12 / 24 |
+| Low memory | 2048 / 256 | up to 4 / none | 0 (unload) | 8 / 16 |
+
+CPU Whisper initializes only on actual recognition. The single model cache uses the configured path, file size, modification time and config generation; save settings to explicitly invalidate it. Each recognition uses a fresh inference state. The low-memory profile may be slower due to model reload. The output budget and TTS limits can shorten spoken replies; full generated text remains visible if speech is limited. Tool-planning separation and approvals remain unchanged.
+
+Measurements: latest eight turns, release-to-transcript, first response token emitted by backend, chat generation including planning, first WAV ready, first playback start reported by the webview, emitted audio finished, backend completion, cache hit and chunk count. Voice measurements begin at release, text ones at submission. Absent events are not measured, not zero. No persistence without explicit support ZIP export; no content, model path/name or device identifier included. An emitted-audio completion is not proof that the full text was spoken or sound was audible. No benchmark has been measured on your actual hardware.
 
 ## Diagnostics and recovery (v0.6.0)
 Open Settings → Diagnostics to check saved services, see plain-language remediation, inspect the in-memory journal (latest 256 structural events), and export a local support ZIP. The ZIP contains only `report.json` and `report.sha256`: no config values, paths, model/device names, raw errors, transcripts, recordings, knowledge content, or screenshots. It is saved under the application's settings directory in `support`; nothing is uploaded. The report distinguishes service availability from manual device UAT.
@@ -65,7 +78,7 @@ Settings → Voice & hotkeys can refresh and choose a system-default or uniquely
 Only six known intents can be executed; argument objects are validated before permission prompts. Clipboard, visible applications, primary-display capture and browser opening require one-time approval, expire after 60 seconds, and are limited to four prompts per turn. Declined or expired tools cannot re-prompt in the same turn. The exact canonical HTTP(S) URL and requested screen analysis are shown. A saved permission change or cancellation is checked before and during local subprocesses; cancelled/failed output is discarded. The latest tool outcome is displayed independently of model-generated wording. Windows commands use the fixed OS PowerShell executable, bounded output and 12-second text / 20-second screenshot deadlines. Screen analysis scales locally to at most 1600 pixels on either side; screenshots stay in memory and go only to the configured local vision model. No unrestricted shell, arbitrary application launch, background screen tracking or new desktop permissions are introduced. Browser launch cannot be undone after the OS accepts it. Physical clipboard, display scaling, browser and vision UAT are still required.
 
 ## Windows installer candidate
-GitHub Actions run [46145971664](https://github.com/villartadh/Local-Voice-Assistant/actions/runs/46145971664) produced the v0.5.0 NSIS installer, passed all five CI jobs, and merged via PR #6. The v0.6.0 candidate needs a fresh engineering gate. Installers are unsigned and require local models; automated runner checks are not Windows 11 hardware acceptance. Download the build artifact, extract the setup executable, install it and follow Settings → Setup.
+GitHub Actions run [46145971664](https://github.com/villartadh/Local-Voice-Assistant/actions/runs/46145971664) produced the v0.5.0 NSIS installer, passed all five CI jobs, and merged via PR #6. The v0.6.0 candidate has a corrected Windows archive test and needs the complete engineering gate; v0.7.0 needs its own separate gate. Installers are unsigned and require local models; automated runner checks are not Windows 11 hardware acceptance. Download the build artifact, extract the setup executable, install it and follow Settings → Setup.
 
 ## Limits
 - Full model weights, native installer and model services are not bundled in source.

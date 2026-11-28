@@ -12,6 +12,7 @@ pub struct Config {
     pub language: String,
     pub microphone_name: String,
     pub hotkey_profile: String,
+    pub performance_profile: String,
     pub ollama_url: String,
     pub chat_model: String,
     pub embedding_model: String,
@@ -27,7 +28,7 @@ impl Default for Config {
     fn default() -> Self {
         Self {
             whisper_model: String::new(), language: "auto".into(),
-            microphone_name: String::new(), hotkey_profile: "ctrl-alt-z-x".into(),
+            microphone_name: String::new(), hotkey_profile: "ctrl-alt-z-x".into(), performance_profile: "balanced".into(),
             ollama_url: "http://127.0.0.1:11434".into(), chat_model: "qwen3:4b".into(),
             embedding_model: "nomic-embed-text".into(), vision_model: "llava".into(),
             tts_url: "http://127.0.0.1:8000".into(), voice: "default".into(), tts_enabled: true,
@@ -61,6 +62,9 @@ impl Config {
         if !matches!(self.hotkey_profile.as_str(), "ctrl-alt-z-x" | "ctrl-alt-f9-f10") {
             bail!("Choose a supported hotkey profile");
         }
+        if performance_policy(&self.performance_profile).is_none() {
+            bail!("Choose a supported performance profile");
+        }
         if self.chat_model.trim().is_empty() || self.embedding_model.trim().is_empty() {
             bail!("Chat and embedding models are required");
         }
@@ -81,6 +85,24 @@ impl Config {
     pub fn enabled(&self, name: &str) -> bool {
         self.tools.get(name).copied().unwrap_or(false) && (name != "open_url" || self.allow_browser)
     }
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PerformancePolicy {
+    pub context_tokens: u32,
+    pub response_tokens: u32,
+    pub keep_alive: &'static str,
+    pub whisper_threads: usize,
+    pub cache_whisper: bool,
+    pub speech_chunks: usize,
+    pub speech_encoded_bytes: usize,
+}
+pub fn performance_policy(profile: &str) -> Option<PerformancePolicy> {
+    Some(match profile {
+        "balanced" => PerformancePolicy { context_tokens:4096,response_tokens:768,keep_alive:"5m",whisper_threads:6,cache_whisper:true,speech_chunks:16,speech_encoded_bytes:32*1024*1024 },
+        "low_memory" => PerformancePolicy { context_tokens:2048,response_tokens:256,keep_alive:"0",whisper_threads:4,cache_whisper:false,speech_chunks:8,speech_encoded_bytes:16*1024*1024 },
+        "responsive" => PerformancePolicy { context_tokens:3072,response_tokens:384,keep_alive:"5m",whisper_threads:6,cache_whisper:true,speech_chunks:12,speech_encoded_bytes:24*1024*1024 },
+        _ => return None,
+    })
 }
 pub mod recovery;
 pub fn load_config(path: &Path) -> Result<Config> { recovery::load(path) }
@@ -288,8 +310,9 @@ pub async fn chat_stream<F: FnMut(&str)>(
     tools: &[Value],
     mut on_token: F,
 ) -> Result<Message> {
+    let policy = performance_policy(&cfg.performance_profile).context("Invalid performance profile")?;
     let mut body = json!({"model":cfg.chat_model,"messages":messages,"stream":true,"think":false,
-        "options":{"num_ctx":4096,"num_predict":768},"keep_alive":"5m"});
+        "options":{"num_ctx":policy.context_tokens,"num_predict":policy.response_tokens},"keep_alive":policy.keep_alive});
     if !tools.is_empty() {
         body["tools"] = json!(tools);
     }
@@ -476,7 +499,7 @@ pub fn sentence_chunks(buffer: &mut String, flush: bool) -> Vec<String> {
     loop {
         let chars: Vec<(usize, char)> = buffer.char_indices().collect();
         let mut end = None;
-        for (i, (offset, c)) in chars.iter().enumerate() {
+        for (i, (offset, c)) in chars.iter().take(240).enumerate() {
             if matches!(c, '.' | '!' | '?' | '\n')
                 && (chars
                     .get(i + 1)
@@ -526,10 +549,19 @@ pub mod rag;
 mod tests {
     use super::*;
     #[test]
+    fn long_sentences_remain_bounded_even_with_late_punctuation() {
+        let mut buffer = format!("{}.", "é".repeat(500));
+        let chunks = sentence_chunks(&mut buffer, true);
+        assert!(chunks.len() > 1);
+        assert!(chunks.iter().all(|c| c.chars().count() <= 240));
+        assert_eq!(chunks.concat(), format!("{}.", "é".repeat(500)));
+    }
+    #[test]
     fn old_config_migrates_to_default_device_and_shortcuts() {
         let config: Config = serde_json::from_value(json!({ "chat_model": "qwen3:1.7b" })).unwrap();
         assert_eq!(config.microphone_name, "");
         assert_eq!(config.hotkey_profile, "ctrl-alt-z-x");
+        assert_eq!(config.performance_profile, "balanced");
         assert_eq!(config.chat_model, "qwen3:1.7b");
         assert!(config.validate().is_ok());
     }

@@ -39,6 +39,7 @@ pub struct Report {
     pub elapsed_ms: u64,
     pub discarded_events: u64,
     pub events: Vec<Entry>,
+    pub latency_samples: Vec<crate::performance::Sample>,
 }
 pub struct Journal {
     start: Instant,
@@ -46,10 +47,11 @@ pub struct Journal {
     discarded: u64,
     entries: VecDeque<Entry>,
     pub probe: Option<Probe>,
+    pub latency: crate::performance::Latency,
 }
 impl Journal {
     pub fn new(config: FileState) -> Self {
-        let mut journal = Self { start: Instant::now(), sequence: 0, discarded: 0, entries: VecDeque::new(), probe: None };
+        let mut journal = Self { start: Instant::now(), sequence: 0, discarded: 0, entries: VecDeque::new(), probe: None, latency: Default::default() };
         journal.record(0, Code::SessionStarted);
         journal.record(0, match config { FileState::Missing => Code::ConfigMissing, FileState::Valid => Code::ConfigLoaded, _ => Code::ConfigInvalid });
         journal
@@ -68,6 +70,7 @@ impl Journal {
         self.entries.clear();
         self.discarded = 0;
         self.probe = None;
+        self.latency = Default::default();
         self.record(0, Code::JournalCleared);
     }
     pub fn report(&self, config: RecoveryStatus, talk_registered: bool, dismiss_registered: bool, restart_required: bool) -> Report {
@@ -75,7 +78,7 @@ impl Journal {
             schema: 1, version: env!("CARGO_PKG_VERSION"), platform: std::env::consts::OS,
             manual_uat: "PENDING", config, talk_registered, dismiss_registered, restart_required,
             saved_probe: self.probe.clone(), elapsed_ms: self.elapsed(),
-            discarded_events: self.discarded, events: self.entries.iter().cloned().collect(),
+            discarded_events: self.discarded, events: self.entries.iter().cloned().collect(), latency_samples: self.latency.samples(),
         }
     }
 }
