@@ -4,6 +4,7 @@ import {readFileSync,readdirSync,writeFileSync,statSync} from 'node:fs';
 import {join,resolve} from 'node:path';
 import {execFileSync} from 'node:child_process';
 import {pathToFileURL} from 'node:url';
+import {upgradeChecks,verifyPriorIdentity} from './prior-candidate-pin.mjs';
 
 export const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 export const smokeChecks = Object.freeze([
@@ -13,7 +14,8 @@ export const smokeChecks = Object.freeze([
 export const reinstallChecks = Object.freeze(['reinstall_state_preserved','reinstall_startup_liveness']);
 export function requiredSmokeChecks(version) {
   const [major,minor]=String(version).split('.').map(Number);
-  return major>0 || minor>=9 ? [...smokeChecks,...reinstallChecks] : [...smokeChecks];
+  return major>0 || minor>=10 ? [...smokeChecks,...reinstallChecks,...upgradeChecks]
+    : minor>=9 ? [...smokeChecks,...reinstallChecks] : [...smokeChecks];
 }
 const shaPattern = /^[a-f0-9]{40}$/;
 const digestPattern = /^[a-f0-9]{64}$/;
@@ -47,6 +49,7 @@ export function buildManifest({version,source,run,environment,smokeBytes,install
     && digestPattern.test(smoke.installer_sha256) && smoke.installer_sha256 === sha256(installerBytes),
     'Installer does not match smoke report');
   need(digestPattern.test(smoke.application_sha256), 'Missing installed executable digest');
+  const prior=checks.includes('prior_candidate_verified') ? verifyPriorIdentity(version,smoke.prior_candidate) : null;
   return {
     schema:1, version, platform:'windows-x64', classification:'ENGINEERING CANDIDATE — NOT PROMOTED',
     source:{checkout_sha:source.checkout_sha,tree_sha:source.tree_sha,
@@ -58,6 +61,7 @@ export function buildManifest({version,source,run,environment,smokeBytes,install
       installed_application_sha256:smoke.application_sha256},
     smoke:{filename:'windows-installer-smoke.json',bytes:smokeBytes.length,sha256:sha256(smokeBytes),
       tested_at_utc:smoke.tested_at_utc,checks:Object.fromEntries(checks.map(key=>[key,'PASS']))},
+    ...(prior?{prior_candidate:prior}:{}),
     windows_packaging:'PASS',manual_uat:'PENDING HUMAN',
     limitations:['Other CI jobs must be checked independently','No physical Windows 11 acceptance','Unsigned installer; hashes are not signatures']
   };

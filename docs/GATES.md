@@ -37,6 +37,14 @@ template creation are mandatory. Portable backup/restore rehearsal uses only
 isolated fixtures. Prior versions retain their original nine-check contract.
 Cross-version upgrade/rollback and actual UAT are not inferred from these tests.
 
+## v0.10 synthetic upgrade and rollback extension
+The native gate must first download and verify the pinned prior package, then
+pass seven additional checks (18 total). Real prior/current executables,
+stopped-state byte checks, synthetic populated SQLite integrity and metadata,
+backup-copy verification and startup liveness are required. Rollback uses
+uninstall/reinstall, not an assumed in-place downgrade. Actual backup restore,
+physical UAT and release remain separate. [Rehearsal details](UPGRADE-REHEARSAL.md).
+
 ## Developer evidence
 Use `node scripts/gate.mjs --profile frontend|core|browser|native|full` (one
 profile per invocation). This is a local aid, not a replacement for Windows
@@ -52,4 +60,5 @@ Use the checkpoint ledger for actual run/PR/artifact IDs and results.
 - [Alignment recovery, protection and byte verification](checkpoints/2026-11-29-v0.7-alignment-recovery.md)
 - [v0.7 integrated exact-tree and candidate evidence](checkpoints/2026-11-29-v0.7-integrated.md)
 - [v0.8 integrated exact-source checkpoint](checkpoints/2026-11-29-v0.8-integrated.md)
+- [v0.9 integrated exact-source checkpoint](checkpoints/2026-11-29-v0.9-integrated.md)
 - [UAT](UAT.md) remains PENDING HUMAN; no baseline accepted.

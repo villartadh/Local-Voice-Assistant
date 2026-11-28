@@ -1,5 +1,5 @@
 # Local Voice Assistant
-**v0.9.0 · Engineering candidate · Windows 11 x64 priority · NOT production accepted**
+**v0.10.0 · Engineering candidate · Windows 11 x64 priority · NOT production accepted**
 
 A privacy-first local desktop voice assistant built with Tauri 2, Rust, React 19, whisper-rs, cpal, Ollama, and an OpenAI-compatible local Chatterbox TTS endpoint.
 
@@ -95,14 +95,26 @@ local pilot ledger creates 37 stable, initially pending manual scenarios;
 unresolved failures cannot be hidden by an unrelated PASS. Hosted Windows
 CI adds same-version reinstall state preservation and startup liveness on a
 fresh disposable runner, plus portable synthetic backup/restore rehearsal.
-These are engineering checks, not actual upgrade, rollout or UAT. See
+These are engineering checks, not physical upgrade, rollout or UAT. See
 [the pilot guide](docs/PILOT.md).
 
+## Synthetic cross-version rehearsal (v0.10.0)
+The hosted Windows job pins the independently verified v0.9 PR installer
+and verifies its exact manifest, source, EXE and installed-binary hashes
+before execution. On a disposable runner, it starts the prior version,
+seeds a synthetic SQLite record, verifies a backup copy, upgrades directly
+to the new version, and rolls back by uninstalling then reinstalling the
+prior exact package without overwriting state. It verifies settings hashes,
+SQLite integrity and revision/fingerprint, and startup liveness. The
+eighteen-check gate fails closed if the prior package expires or differs.
+No real-device data, actual model, backup restore or UAT is implied.
+See [upgrade rehearsal](docs/UPGRADE-REHEARSAL.md).
+
 ## Windows installer candidate
-[v0.8.0 corrected CI](https://github.com/villartadh/Local-Voice-Assistant/actions/runs/46192902403)
-passed all five jobs; PR #9 merged into develop with verified installer,
-manifest, smoke and screenshot identities. [Checkpoint](docs/checkpoints/2026-11-29-v0.8-integrated.md).
-The v0.9 candidate requires its own fresh full gate and exact-source
+[v0.9.0 PR gate](https://github.com/villartadh/Local-Voice-Assistant/actions/runs/46195286181)
+passed all five jobs; PR #10 merged into develop after independent
+artifact verification. [Checkpoint](docs/checkpoints/2026-11-29-v0.9-integrated.md).
+The v0.10 candidate requires a fresh full gate and exact-source
 verification. Installers are unsigned and require separately installed local
 models. No accepted baseline or release exists.
 
