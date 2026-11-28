@@ -1,0 +1,113 @@
+import {useEffect,useRef,useState,type FormEvent} from 'react';
+import packageInfo from '../package.json';
+import {native,command,subscribe} from './bridge';
+import {applyEvent,emptyTurn,defaultConfig,setupReadiness,type Config,type KnowledgeSource,type Diagnostics,type VoiceEvent} from './contracts';
+import {OrderedAudio} from './player';
+const labels={idle:'Ready to listen',listening:'Listening…',processing:'Transcribing…',thinking:'Thinking…',speaking:'Speaking…',error:'Needs attention'};
+const tools=[
+ ['current_time','Current time','Get today’s date and time.'],
+ ['search_knowledge','Knowledge search','Search the documents you added on this device.'],
+ ['read_clipboard','Read clipboard','Ask permission before reading copied text.'],
+ ['take_screenshot','Screen analysis','Ask permission before capturing the primary display.'],
+ ['running_apps','Running apps','Ask permission before listing visible apps.'],
+ ['open_url','Open website','Ask permission before opening an external website.']
+];
+function Icon({name,size=18}:{name:string;size?:number}){
+ const paths:Record<string,React.ReactNode>={mic:<><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0014 0v-2M12 19v3m-4 0h8"/></>,settings:<><circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10l2 2M19 5l-2 2M7 17l-2 2"/><circle cx="12" cy="12" r="8"/></>,close:<path d="M6 6l12 12M18 6L6 18"/>,send:<path d="M3 3l18 9-18 9 4-9-4-9zm4 9h14"/>,shield:<><path d="M12 2l8 4v6c0 5-4 8-8 10-4-2-8-5-8-10V6z"/><path d="M9 12l2 2 4-4"/></>,stop:<rect x="6" y="6" width="12" height="12" rx="2"/>,wave:<path d="M2 12h3l3-7 4 14 4-14 3 7h3"/>};
+ return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name]||paths.wave}</svg>
+}
+function Orb(){
+ const [turn,setTurn]=useState(emptyTurn);
+ const [speaking,setSpeaking]=useState(false);
+ const [audioError,setAudioError]=useState('');
+ const [message,setMessage]=useState('');
+ const [uiError,setUiError]=useState('');
+ const [historyOpen,setHistoryOpen]=useState(true);
+ const current=useRef(0);const audio=useRef<HTMLAudioElement|null>(null);const objectURL=useRef<string|null>(null);const settle=useRef<(()=>void)|null>(null);
+ const held=useRef(false);const player=useRef<OrderedAudio|null>(null);
+ const stop=()=>{audio.current?.pause();audio.current=null;if(objectURL.current)URL.revokeObjectURL(objectURL.current);objectURL.current=null;settle.current?.();settle.current=null;};
+ if(!player.current){player.current=new OrderedAudio(async(wav)=>{
+   const bytes=Uint8Array.from(atob(wav),c=>c.charCodeAt(0));
+   const url=URL.createObjectURL(new Blob([bytes],{type:'audio/wav'}));objectURL.current=url;
+   const a=new Audio(url);audio.current=a;
+   try{await new Promise<void>((resolve,reject)=>{settle.current=resolve;a.onended=()=>resolve();a.onerror=()=>reject(new Error('Audio decode failed'));a.play().catch(reject);});}
+   finally{if(objectURL.current===url){URL.revokeObjectURL(url);objectURL.current=null;audio.current=null;settle.current=null;}}
+ },stop,(active,error)=>{setSpeaking(active);setAudioError(error||'');});}
+ useEffect(()=>{
+   let cleanup:(()=>void)|undefined;let disposed=false;
+   const onEvent=(e:VoiceEvent)=>{
+      if(e.turn<current.current)return;
+      if(e.turn>current.current||e.kind==='reset'){current.current=e.turn;player.current?.reset(e.turn);setUiError('');}
+      if(e.kind==='audio'){const data=e.data as {index:number;wav:string};player.current?.enqueue(e.turn,data.index,data.wav);}
+      if(e.kind==='error')player.current?.reset(e.turn);
+      setTurn(state=>applyEvent(state,e));
+   };
+   subscribe(onEvent).then(unlisten=>{if(disposed)unlisten();else cleanup=unlisten;});
+   return()=>{disposed=true;cleanup?.();stop()};
+ },[]);
+ const call=async(name:string,args?:Record<string,unknown>)=>{try{await command(name,args);}catch(e){setUiError(String(e));}};
+ const start=()=>{if(!held.current){held.current=true;void call('start_recording');}};
+ const end=()=>{if(held.current){held.current=false;void call('stop_recording');}};
+ const submit=(e:FormEvent)=>{e.preventDefault();const text=message.trim();if(text){setMessage('');void call('send_text',{text});}};
+ const phase=speaking?'speaking':turn.phase;
+ return <main className={'orb-shell '+(!native?'preview-shell':'')}>
+   <div className="assistant-panel">
+     <header className="topbar"><div className="brand"><span className="brand-dot"/><span>Local Assistant</span></div><span className="local-label"><Icon name="shield" size={13}/> {native?'ON DEVICE':'UI PREVIEW'}</span><button aria-label="Settings" className="icon-button" onClick={()=>call('settings')}><Icon name="settings"/></button><button aria-label="Dismiss" className="icon-button" onClick={()=>call('dismiss')}><Icon name="close"/></button></header>
+     {!native&&<div className="preview-label">Interface preview — no microphone or AI services connected.</div>}
+     <section className="conversation" aria-live="polite">
+       <div className="conversation-heading"><span>Conversation</span><button className="subtle" onClick={()=>setHistoryOpen(x=>!x)}>{historyOpen?'Collapse':'Expand'}</button></div>
+       {historyOpen&&<div className="messages">
+         {!turn.user&&!turn.answer&&<div className="empty-chat"><span className="small-wave"><Icon name="wave" size={24}/></span><h2>How can I help?</h2><p>Hold the microphone or your global shortcut and speak naturally.</p></div>}
+         {turn.user&&<div className="message user-message"><span>You</span><p>{turn.user}</p></div>}
+         {turn.answer&&<div className="message assistant-message"><span>Assistant</span><p>{turn.answer}</p></div>}
+         {turn.tool&&<div className="tool-label">Using {turn.tool.replaceAll('_',' ')}…</div>}
+       </div>}
+     </section>
+     {turn.approval&&<div role="dialog" aria-label="Approve local action" className="approval"><strong>Permission required</strong><p>{turn.approval.description}</p><div className="actions"><button onClick={()=>call('approve',{turn:turn.id,nonce:turn.approval!.nonce,allow:false})}>Deny</button><button className="primary" onClick={()=>call('approve',{turn:turn.id,nonce:turn.approval!.nonce,allow:true})}>Allow once</button></div></div>}
+     {(turn.error||uiError||turn.warning||audioError)&&<div className="notice" role="status">{turn.error||uiError||turn.warning||audioError}{audioError&&<button onClick={()=>player.current?.retry()}>Retry voice</button>}</div>}
+     <div className={'orb-zone '+phase}>
+       <div className="orb-halo"><div className="orbit first"/><div className="orbit second"/><button className="orb" aria-label="Hold to talk" onPointerDown={e=>{e.currentTarget.setPointerCapture(e.pointerId);start();}} onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end} onKeyDown={e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();start();}}} onKeyUp={e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();end();}}}><span className="wave">{[15,29,41,31,19].map((h,i)=><i key={i} style={{height:h+'px',animationDelay:i*110+'ms'}}/>)}</span></button></div>
+       <strong className="phase-label">{labels[phase]}</strong><div className="hint"><kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>Z</kbd> to talk</div>
+       {phase!=='idle'&&<button className="stop-button" onClick={()=>call('cancel_turn')}><Icon name="stop" size={13}/> Stop</button>}
+     </div>
+     <form className="input-bar" onSubmit={submit}><input aria-label="Type a message" placeholder="Or type a message…" value={message} onChange={e=>setMessage(e.target.value)}/><button aria-label="Send message" disabled={!message.trim()} className="send-button"><Icon name="send"/></button></form>
+     <div className="footer"><button className="subtle" onClick={()=>call('clear_history')}>Clear conversation</button><span>v{packageInfo.version}</span></div>
+   </div>
+ </main>
+}
+function Settings(){
+ const [tab,setTab]=useState('Config');
+ const [config,setConfig]=useState<Config>(defaultConfig);
+ const [loaded,setLoaded]=useState(false);const [busy,setBusy]=useState(false);const [notice,setNotice]=useState('');const [error,setError]=useState('');
+ const [sources,setSources]=useState<KnowledgeSource[]>([]);
+ const [name,setName]=useState('');const [text,setText]=useState('');
+ const [health,setHealth]=useState<Diagnostics|null>(null);
+ useEffect(()=>{Promise.all([command<Config>('get_config'),command<boolean>('get_setup_required')]).then(([c,required])=>{setConfig(c);setLoaded(true);if(required)setTab('Setup')}).catch(e=>setError(String(e)));refresh();},[]);
+ const refresh=()=>command<KnowledgeSource[]>('list_sources').then(setSources).catch(e=>setError(String(e)));
+ const set=<K extends keyof Config>(key:K,value:Config[K])=>{setHealth(null);setConfig(c=>({...c,[key]:value}));};
+ const task=async(fn:()=>Promise<void>)=>{setBusy(true);setError('');setNotice('');try{await fn()}catch(e){setError(String(e))}finally{setBusy(false)}};
+ const save=()=>task(async()=>{await command('set_config',{config});setNotice('Settings saved. Changes apply to your next turn.');});
+ const check=()=>task(async()=>{setHealth(null);setHealth(await command<Diagnostics>('diagnostics'));setNotice('Checked saved settings. AI services are not automatically downloaded.');});
+ const saveAndCheck=()=>task(async()=>{setHealth(null);await command('set_config',{config});setHealth(await command<Diagnostics>('diagnostics'));setNotice('Settings saved and checked. AI services are not automatically downloaded.');});
+ const add=()=>task(async()=>{if(sources.some(s=>s.name===name.trim())&&!confirm('Replace the existing source with the same name?'))return;const count=await command<number>('ingest_source',{name:name.trim(),text});setNotice('Stored '+count+' chunks.');setName('');setText('');await refresh();});
+ const remove=(source:string)=>{if(confirm('Delete '+source+' and all its chunks?'))void task(async()=>{await command('delete_source',{name:source});await refresh();setNotice('Source deleted.');})};
+ const field=(key:keyof Config,label:string,help:string)=><label className="field" key={key}><span>{label}</span><input disabled={busy||!loaded} value={String(config[key])} onChange={e=>set(key,e.target.value as never)}/><small>{help}</small></label>;
+ const readiness=setupReadiness(config,health);
+ return <main className="settings-window"><aside className="sidebar"><div className="settings-brand"><div className="sidebar-logo"><Icon name="wave" size={25}/></div><div><strong>Local Assistant</strong><small>SETTINGS · v{packageInfo.version}</small></div></div><nav>{['Setup','Config','Tools','Knowledge','Diagnostics'].map(t=><button key={t} disabled={busy||!loaded} className={t===tab?'active':''} onClick={()=>{setTab(t);setHealth(null);setNotice('');setError('')}}>{t}</button>)}</nav><div className="privacy-card"><Icon name="shield" size={22}/><strong>Local by design</strong><small>Models use loopback only. Sensitive tools require approval.</small></div>{!native&&<a href="/">Back to UI preview</a>}</aside>
+ <section className="settings-content"><header className="settings-header"><div><span className="eyebrow">PERSONALIZE YOUR ASSISTANT</span><h1>{tab}</h1></div><span className="local-label"><span className="brand-dot"/>{native?'LOCAL':'PREVIEW'}</span></header>
+ {tab==='Setup'&&<>
+ <div className="setup-intro"><div className="setup-icon"><Icon name="wave" size={30}/></div><div><h2>Get your local assistant ready</h2><p>Connect the models already installed on this computer. Nothing is downloaded or sent to the cloud by these checks.</p></div></div>
+ <div className="section-box"><h2>1 · Speech recognition</h2>{field('whisper_model','Whisper model path','Full path to a local GGML file. Leave empty if you only want to type.')}<p className="description">On Windows, run the documented scripts/setup-models.ps1 after installing Ollama to download the local model.</p></div>
+ <div className="section-box"><h2>2 · Local chat</h2>{field('ollama_url','Ollama URL','Use a literal loopback address.')}<label className="field"><span>Chat model</span><input disabled={busy||!loaded} value={config.chat_model} onChange={e=>set('chat_model',e.target.value)}/><small>Recommended starting point for modest hardware: qwen3:1.7b.</small></label><button disabled={busy||!loaded} onClick={()=>set('chat_model','qwen3:1.7b')}>Use lightweight Qwen3 model</button><p className="description">Install the selected model using Ollama before checking. For example: <code>ollama pull qwen3:1.7b</code>.</p></div>
+ <div className="section-box"><h2>3 · Spoken replies (optional)</h2><label className="toggle-row"><span>Enable spoken responses</span><input type="checkbox" disabled={busy||!loaded} checked={config.tts_enabled} onChange={e=>set('tts_enabled',e.target.checked)}/></label>{field('tts_url','Chatterbox URL','Local speech server; turn off voice output until installed.')}</div>
+ <div className="section-box"><h2>4 · Readiness checklist</h2><div className="setup-rows">{readiness.checks.map(item=><div key={item.name} className="toggle-row"><div><strong>{item.name}</strong><small>{item.hint}</small></div><span className={'check-state '+(item.status==='available'?'pass':item.status==='disabled'?'description':'pending')}>{({available:'Available',missing:'Not found',unconfirmed:'Not confirmed',disabled:'Disabled'} as const)[item.status]}</span></div>)}</div>
+ {health&&<div className={'notice '+(readiness.textReady?'success':'')}>{readiness.textReady?'Local text chat appears ready.':'Local text chat is not ready yet.'} {readiness.voiceInputReady?'Whisper file found.':'Microphone input still needs a Whisper model.'} {readiness.voiceOutputConfirmed?'TTS health endpoint responded.':'Voice output is not confirmed or is disabled.'} Real speech, playback and hotkey testing are still required.</div>}
+ <button className="primary" disabled={busy||!loaded} onClick={saveAndCheck}>{busy?'Checking…':'Save and check services'}</button><button disabled={busy||!loaded} onClick={save}>Save without checking</button><p className="description">You can return to Setup any time. Close Settings to keep the assistant in the system tray. Use Ctrl+Alt+Z to talk, or Show assistant to type.</p></div></>}
+ {tab==='Config'&&<><div className="section-box"><h2>Speech recognition</h2>{field('whisper_model','Whisper model path','Full location of ggml-base.bin (or another GGML model).')}<label className="field"><span>Language</span><select value={config.language} onChange={e=>set('language',e.target.value)}><option value="auto">Auto-detect</option><option value="en">English</option><option value="tl">Filipino / Tagalog</option></select></label></div><div className="section-box"><h2>Local intelligence</h2>{field('ollama_url','Ollama URL','Literal loopback address only. No cloud model endpoints.')}{field('chat_model','Chat model','Start with qwen3:1.7b or qwen3:4b.')}{field('embedding_model','Embedding model','Re-ingest sources after changing this.')}{field('vision_model','Vision model','Only used for explicitly approved screen capture.')}</div><div className="section-box"><h2>Voice output</h2><label className="toggle-row"><span>Enable spoken responses</span><input type="checkbox" disabled={busy||!loaded} checked={config.tts_enabled} onChange={e=>set('tts_enabled',e.target.checked)}/></label>{field('tts_url','Chatterbox URL','Local OpenAI-style speech endpoint.')}{field('voice','Voice','Voice identifier configured on your local server.')}</div><div className="section-box"><h2>Personality</h2><textarea aria-label="System prompt" rows={4} value={config.system_prompt} onChange={e=>set('system_prompt',e.target.value)}/></div><div className="sticky-actions"><button className="primary" disabled={!loaded||busy} onClick={save}>Save settings</button></div></>}
+ {tab==='Tools'&&<><p className="description">Choose what the model may request. Potentially sensitive desktop actions always ask for one-time permission.</p><div className="section-box">{tools.map(([key,title,desc])=><label key={key} className="toggle-row"><div><strong>{title}</strong><small>{desc}</small></div><input type="checkbox" checked={!!config.tools[key]} onChange={e=>set('tools',{...config.tools,[key]:e.target.checked})}/></label>)}</div><div className="section-box"><h2>External browsing</h2><label className="toggle-row"><div><strong>Allow browser tool</strong><small>External sites are disabled by default. Opening them can send data outside your PC.</small></div><input type="checkbox" checked={config.allow_browser} onChange={e=>set('allow_browser',e.target.checked)}/></label></div><button className="primary" disabled={busy||!loaded} onClick={save}>Save permissions</button></>}
+ {tab==='Knowledge'&&<><p className="description">Your text is embedded locally and indexed in SQLite. The same embedding model must be installed.</p><div className="section-box"><h2>Add knowledge</h2><label className="field"><span>Source name</span><input value={name} onChange={e=>setName(e.target.value)} placeholder="Shop price list"/></label><label className="field"><span>Text</span><textarea rows={5} value={text} onChange={e=>setText(e.target.value)} placeholder="Paste your notes here…"/></label><label className="file-button">Choose a text file<input type="file" accept=".txt,.md,.csv,.json,text/plain" onChange={async e=>{const f=e.target.files?.[0];if(!f)return;if(f.size>1_000_000){setError('File exceeds 1 MB');return;}try{setName(f.name);setText(await f.text())}catch(err){setError(String(err))}}}/></label><button className="primary" disabled={busy||!name.trim()||!text.trim()} onClick={add}>Add to knowledge</button></div><div className="section-box"><h2>Sources <span className="count">{sources.length}</span></h2>{!sources.length&&<p className="description">No sources yet.</p>}{sources.map(s=><div key={s.name} className="source"><div><strong>{s.name}</strong><small>{s.chunks} chunks · {s.model}</small></div><button disabled={busy} className="danger" onClick={()=>remove(s.name)}>Delete</button></div>)}</div></>}
+ {tab==='Diagnostics'&&<><p className="description">Check your configured local services before recording. Results contain no audio, transcripts, clipboard contents or document text.</p><button className="primary" disabled={busy||!loaded} onClick={check}>{busy?'Checking…':'Check services'}</button>{health&&<div className="section-box diagnostic-list"><h2>Service checks</h2>{[['Whisper model file',health.whisper_file_exists],['Ollama API',health.ollama_reachable],['TTS health endpoint',health.tts_health_endpoint_ok],['Loopback policy',health.strict_loopback]].map(([k,v])=><div className="toggle-row" key={String(k)}><span>{k}</span><span className={v?'pass':'pending'}>{v?'Available':'Not confirmed'}</span></div>)}<p>Installed models: {health.available_models.join(', ')||'None confirmed'}</p><small>Version {health.version} · {health.platform}. A reachable service is not full interactive UAT.</small></div>}<div className="section-box"><h2>Hotkeys</h2><p><kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>Z</kbd> — hold to talk</p><p><kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>X</kbd> — dismiss</p></div></>}
+ {(notice||error)&&<div role="status" className={error?'notice error':'notice success'}>{error||notice}</div>}
+ </section></main>
+}
+export default function App(){return new URLSearchParams(window.location.search).has('settings')?<Settings/>:<Orb/>}

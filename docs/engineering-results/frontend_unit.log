@@ -1,0 +1,21 @@
+
+> local-voice-assistant@0.1.0 test
+> node --test tests/*.test.mjs
+
+✔ secure permission defaults (1.275426ms)
+✔ stale turn events cannot modify current response (0.37081ms)
+✔ tokens append and error closes approval (0.316217ms)
+✔ reset drops previous answer and permission (1.022213ms)
+✔ audio plays exactly once in sequence, ignoring stale and duplicate chunks (13.038376ms)
+✔ cancel isolates previous playback completion (1.538083ms)
+✔ playback failure can be retried without losing chunk (3.791809ms)
+ℹ tests 7
+ℹ suites 0
+ℹ pass 7
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 264.239111
+
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.

@@ -1,0 +1,33 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {applyEvent,emptyTurn,defaultConfig,setupReadiness,modelInstalled} from '../src/contracts.ts';
+import {OrderedAudio} from '../src/player.ts';
+test('secure permission defaults',()=>{assert.equal(defaultConfig.allow_browser,false);assert.equal(defaultConfig.tools.read_clipboard,false);assert.equal(defaultConfig.tools.take_screenshot,false)});
+test('stale turn events cannot modify current response',()=>{let s=applyEvent(emptyTurn(4),{turn:4,kind:'token',data:'Hello'});assert.equal(applyEvent(s,{turn:3,kind:'token',data:'BAD'}),s);assert.equal(s.answer,'Hello')});
+test('tokens append and error closes approval',()=>{let s=emptyTurn(2);for(const e of [{kind:'token',data:'Hi '},{kind:'token',data:'there'},{kind:'approval',data:{nonce:1,tool:'screenshot',description:'Allow?'}},{kind:'error',data:'Disconnected'}])s=applyEvent(s,{turn:2,...e});assert.equal(s.answer,'Hi there');assert.equal(s.phase,'error');assert.equal(s.approval,null);assert.equal(s.done,true)});
+test('reset drops previous answer and permission',()=>{let s=applyEvent(emptyTurn(4),{turn:4,kind:'token',data:'old'});s=applyEvent(s,{turn:5,kind:'reset',data:null});assert.deepEqual(s,emptyTurn(5))});
+test('audio plays exactly once in sequence, ignoring stale and duplicate chunks',async()=>{const plays=[];const resolutions=[];const p=new OrderedAudio(w=>{plays.push(w);return new Promise(r=>resolutions.push(r))},()=>{},()=>{});p.reset(5);p.enqueue(5,1,'second');p.enqueue(4,0,'stale');assert.deepEqual(plays,[]);p.enqueue(5,0,'first');p.enqueue(5,0,'duplicate');assert.deepEqual(plays,['first']);resolutions.shift()();await new Promise(r=>setImmediate(r));assert.deepEqual(plays,['first','second']);resolutions.shift()();await new Promise(r=>setImmediate(r));p.enqueue(5,1,'duplicate');assert.deepEqual(plays,['first','second'])});
+test('cancel isolates previous playback completion',async()=>{const plays=[];const resolves=[];const p=new OrderedAudio(w=>{plays.push(w);return new Promise(r=>resolves.push(r))},()=>{},()=>{});p.reset(1);p.enqueue(1,0,'old');p.reset(2);p.enqueue(2,0,'new');resolves.shift()();await new Promise(r=>setImmediate(r));assert.deepEqual(plays,['old','new']);resolves.shift()();await new Promise(r=>setImmediate(r));p.enqueue(2,1,'next');assert.equal(plays.at(-1),'next')});
+test('playback failure can be retried without losing chunk',async()=>{let tries=0;const states=[];const p=new OrderedAudio(async()=>{if(++tries===1)throw new Error('blocked')},()=>{},(active,error)=>states.push({active,error}));p.reset(1);p.enqueue(1,0,'audio');await new Promise(r=>setImmediate(r));assert.match(states.at(-1).error,/blocked/);p.retry();await new Promise(r=>setImmediate(r));assert.equal(tries,2);assert.equal(states.at(-1).active,false)});
+
+const health={whisper_file_exists:true,ollama_reachable:true,available_models:['qwen3:1.7b','nomic-embed-text:latest'],tts_health_endpoint_ok:true,version:'test',platform:'test',strict_loopback:true};
+test('setup checks exact installed model tag and latest aliases',()=>{
+ assert.equal(modelInstalled('nomic-embed-text',health.available_models),true);
+ assert.equal(modelInstalled('qwen3:4b',health.available_models),false);
+ assert.equal(modelInstalled('qwen3',health.available_models),false);
+ assert.equal(modelInstalled('org/model', ['org/model:latest']),true);
+ assert.equal(modelInstalled('',health.available_models),false);
+});
+test('setup readiness distinguishes known local model, optional disabled tools and missing speech',()=>{
+ const c={...defaultConfig,chat_model:'qwen3:1.7b',whisper_model:'',tts_enabled:false};
+ const r=setupReadiness(c,{...health,whisper_file_exists:false});
+ assert.equal(r.textReady,true);assert.equal(r.voiceInputReady,false);assert.equal(r.voiceOutputConfirmed,false);
+ assert.equal(r.checks.find(x=>x.name==='Vision model').status,'disabled');
+ assert.equal(r.checks.find(x=>x.name==='Embedding model').status,'available');
+ assert.equal(r.checks.find(x=>x.name==='Chatterbox health endpoint').status,'disabled');
+});
+test('setup never marks services ready without evidence',()=>{
+ const r=setupReadiness({...defaultConfig,whisper_model:'/some/model.bin'},null);
+ assert.equal(r.textReady,false);assert.equal(r.voiceInputReady,false);assert.equal(r.voiceOutputConfirmed,false);
+ assert.equal(r.checks.find(x=>x.name==='Chat model').status,'unconfirmed');
+});

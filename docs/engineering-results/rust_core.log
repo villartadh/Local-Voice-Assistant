@@ -1,0 +1,35 @@
+
+running 9 tests
+test rag::tests::blank ... ok
+test tests::fragmented_ndjson ... ok
+test tests::partial_sentence ... ok
+test rag::tests::similarity ... ok
+test rag::tests::chunk_unicode ... ok
+test tests::urls ... ok
+test tests::secure_defaults ... ok
+test tests::utf8_sentences ... ok
+test tests::loopback_only ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 5 tests
+test streams_complete_text_and_tool_payload ... ok
+test reject_html_instead_of_audio ... ok
+test rejects_truncated_ollama_response ... ok
+test validates_wav_shape ... ok
+test rag_ingest_search_delete ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+   Compiling voice-core v0.1.0 (/workspace/scratch/b0908acbd975/voice-assistant/core)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.62s
+     Running unittests src/lib.rs (core/target/debug/build/voice-core/2b30f41b44d9f5aa/out/voice_core-2b30f41b44d9f5aa)
+     Running tests/local_api.rs (core/target/debug/build/voice-core/fa2d01821acd44fd/out/local_api-fa2d01821acd44fd)
+   Doc-tests voice_core

@@ -1,0 +1,56 @@
+export type Config = {
+ whisper_model:string;language:string;ollama_url:string;chat_model:string;embedding_model:string;vision_model:string;
+ tts_url:string;voice:string;tts_enabled:boolean;system_prompt:string;tools:Record<string,boolean>;allow_browser:boolean;
+}
+export type KnowledgeSource={name:string;chunks:number;model:string};
+export type Diagnostics={whisper_file_exists:boolean;ollama_reachable:boolean;available_models:string[];tts_health_endpoint_ok:boolean;version:string;platform:string;strict_loopback:boolean};
+export type VoiceEvent={turn:number;kind:string;data:unknown};
+export type Approval={nonce:number;tool:string;description:string};
+export const defaultConfig:Config={
+ whisper_model:'',language:'auto',ollama_url:'http://127.0.0.1:11434',chat_model:'qwen3:4b',embedding_model:'nomic-embed-text',
+ vision_model:'llava',tts_url:'http://127.0.0.1:8000',voice:'default',tts_enabled:true,
+ system_prompt:'You are a helpful private local voice assistant. Give concise spoken answers.',
+ tools:{current_time:true,search_knowledge:true,read_clipboard:false,take_screenshot:false,open_url:false,running_apps:false},allow_browser:false
+};
+export type Phase='idle'|'listening'|'processing'|'thinking'|'speaking'|'error';
+export type Turn={id:number;phase:Phase;user:string;answer:string;error:string;warning:string;tool:string;approval:Approval|null;done:boolean};
+export const emptyTurn=(id=0):Turn=>({id,phase:'idle',user:'',answer:'',error:'',warning:'',tool:'',approval:null,done:false});
+export function applyEvent(state:Turn,event:VoiceEvent):Turn{
+ if(event.turn<state.id)return state;
+ if(event.kind==='reset')return emptyTurn(event.turn);
+ const next=event.turn>state.id?emptyTurn(event.turn):state;
+ switch(event.kind){
+ case 'state':return {...next,phase:event.data as Phase};
+ case 'user':return {...next,user:String(event.data)};
+ case 'token':return {...next,answer:next.answer+String(event.data)};
+ case 'error':return {...next,error:String(event.data),phase:'error',done:true,approval:null};
+ case 'warning':return {...next,warning:String(event.data)};
+ case 'tool':return {...next,tool:String(event.data)};
+ case 'approval':return {...next,approval:event.data as Approval};
+ case 'approval_closed':return {...next,approval:null};
+ case 'done':return {...next,done:true,tool:'',approval:null,phase:'idle'};
+ default:return next;
+ }
+}
+
+// Ollama reports untagged model names with the default :latest suffix. Never
+// accept a different installed tag as evidence that the configured model exists.
+export function modelInstalled(name:string,models:string[]):boolean {
+ const normalize=(value:string)=>{const v=value.trim();return v && !v.slice(v.lastIndexOf('/')+1).includes(':')?v+':latest':v};
+ const wanted=normalize(name);
+ return !!wanted && models.some(model=>normalize(model)===wanted);
+}
+export type Readiness='available'|'missing'|'unconfirmed'|'disabled';
+export function setupReadiness(config:Config,health:Diagnostics|null) {
+ const model=(name:string):Readiness=>!health?.ollama_reachable?'unconfirmed':modelInstalled(name,health.available_models)?'available':'missing';
+ const file:Readiness=!config.whisper_model.trim()?'missing':!health?'unconfirmed':health.whisper_file_exists?'available':'missing';
+ const checks:{name:string;status:Readiness;hint:string}[]=[
+  {name:'Whisper model file',status:file,hint:'Needed for microphone input. Text chat can still work.'},
+  {name:'Ollama API',status:!health?'unconfirmed':health.ollama_reachable?'available':'missing',hint:'Required for local conversation.'},
+  {name:'Chat model',status:model(config.chat_model),hint:config.chat_model},
+  {name:'Embedding model',status:config.tools.search_knowledge?model(config.embedding_model):'disabled',hint:'Required for knowledge search only.'},
+  {name:'Vision model',status:config.tools.take_screenshot?model(config.vision_model):'disabled',hint:'Required for approved screenshot analysis only.'},
+  {name:'Chatterbox health endpoint',status:!config.tts_enabled?'disabled':health?.tts_health_endpoint_ok?'available':'unconfirmed',hint:'Needed for voice output. Turn it off to use text-only replies.'}
+ ];
+ return {checks,textReady:health?.ollama_reachable===true&&model(config.chat_model)==='available',voiceInputReady:file==='available',voiceOutputConfirmed:config.tts_enabled&&health?.tts_health_endpoint_ok===true};
+}

@@ -1,0 +1,62 @@
+import {test,expect} from '@playwright/test';
+test('assistant text, cancel, clear and settings',async({page})=>{
+ await page.goto('/');
+ await expect(page.getByText('Interface preview — no microphone or AI services connected.')).toBeVisible();
+ await page.getByRole('textbox',{name:'Type a message'}).fill('Hello');
+ await page.getByRole('button',{name:'Send message'}).click();
+ await expect(page.getByText('Hello',{exact:true})).toBeVisible();
+ await expect(page.getByText('This is a user interface preview.',{exact:false})).toBeVisible();
+ await page.getByRole('button',{name:'Clear conversation'}).click();
+ await expect(page.getByText('How can I help?')).toBeVisible();
+ await page.getByRole('button',{name:'Settings'}).click();
+ await expect(page.getByRole('heading',{name:'Config',exact:true})).toBeVisible();
+});
+test('hold and release microphone preview; cancel clears',async({page})=>{
+ await page.goto('/');
+ const button=page.getByRole('button',{name:'Hold to talk'});
+ await button.focus();await page.keyboard.down('Space');
+ await expect(page.getByText('Listening…',{exact:true})).toBeVisible();
+ await page.keyboard.up('Space');await expect(page.getByText('Demo voice input')).toBeVisible();
+ await page.getByRole('button',{name:'Clear conversation'}).click();await expect(page.getByText('Ready to listen')).toBeVisible();
+});
+test('settings, permission toggle, diagnostics and local preview sources',async({page})=>{
+ await page.goto('/?settings=1');
+ await page.getByLabel('Chat model').fill('qwen3:1.7b');
+ await page.getByRole('button',{name:'Save settings'}).click();
+ await expect(page.getByRole('status')).toContainText('Settings saved');
+ await page.getByRole('button',{name:'Tools',exact:true}).click();
+ const clipboard=page.getByLabel(/Read clipboard/);await expect(clipboard).not.toBeChecked();await clipboard.check();
+ await page.getByRole('button',{name:'Save permissions'}).click();
+ await expect(page.getByRole('status')).toContainText('Settings saved');
+ await page.getByRole('button',{name:'Knowledge',exact:true}).click();
+ await page.getByLabel('Source name').fill('Print list');await page.getByLabel('Text',{exact:true}).fill('Paper costs 5 pesos.');
+ await page.getByRole('button',{name:'Add to knowledge'}).click();await expect(page.getByText('Print list')).toBeVisible();
+ page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'Delete',exact:true}).click();await expect(page.getByText('No sources yet.')).toBeVisible();
+ await page.getByRole('button',{name:'Diagnostics',exact:true}).click();await page.getByRole('button',{name:'Check services'}).click();
+ await expect(page.getByText('Loopback policy')).toBeVisible();await expect(page.getByText('Not confirmed').first()).toBeVisible();
+});
+for(const [width,height] of [[400,580],[320,400],[800,720]])test('orb viewport '+width+'x'+height,async({page})=>{
+ await page.setViewportSize({width,height});await page.goto('/');
+ const hasOverflow=await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth||document.documentElement.scrollHeight>innerHeight);
+ expect(hasOverflow).toBe(false);await expect(page.getByRole('button',{name:'Hold to talk'})).toBeVisible();await expect(page.getByRole('textbox',{name:'Type a message'})).toBeVisible();
+});
+
+test('first-run setup guides local configuration and reports missing services without downloads',async({page})=>{
+ await page.goto('/?settings=1&setup=1');
+ await expect(page.getByRole('heading',{name:'Setup',exact:true})).toBeVisible();
+ await expect(page.getByText('Get your local assistant ready')).toBeVisible();
+ await page.getByRole('button',{name:'Use lightweight Qwen3 model'}).click();
+ await expect(page.getByLabel('Chat model')).toHaveValue('qwen3:1.7b');
+ await page.getByLabel('Enable spoken responses').uncheck();
+ await page.getByRole('button',{name:'Save and check services'}).click();
+ await expect(page.getByRole('status')).toContainText('Settings saved and checked');
+ await expect(page.getByText('Local text chat is not ready yet.',{exact:false})).toBeVisible();
+ await expect(page.getByText('Disabled',{exact:true})).toHaveCount(2);
+ await page.getByLabel('Whisper model path').fill('C:/models/ggml-base.bin');
+ await expect(page.getByText('Local text chat is not ready yet.',{exact:false})).toHaveCount(0);
+ await page.getByRole('button',{name:'Save without checking'}).click();
+ await expect(page.getByRole('status')).toContainText('Settings saved');
+ await page.getByRole('button',{name:'Config',exact:true}).click();
+ await expect(page.getByLabel('Chat model')).toHaveValue('qwen3:1.7b');
+ await expect(page.getByLabel('Enable spoken responses')).not.toBeChecked();
+});

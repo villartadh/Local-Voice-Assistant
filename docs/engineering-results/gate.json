@@ -1,0 +1,38 @@
+{
+  "version": "0.1.0",
+  "timestamp": "2026-11-28T07:56:33.195Z",
+  "platform": "linux",
+  "engineering": [
+    {
+      "name": "frontend_unit",
+      "status": "PASS",
+      "exit_code": 0,
+      "sha256": "603fcb1f251ba9a7e4e15a0dc93d2372d20828297e034be97e8372cf266aa97c"
+    },
+    {
+      "name": "frontend_build",
+      "status": "PASS",
+      "exit_code": 0,
+      "sha256": "9d4469cd6eb798fcb8ae7b77498027f3d81e4e59a2fb0198eb347e5808121b9c"
+    },
+    {
+      "name": "rust_core",
+      "status": "PASS",
+      "exit_code": 0,
+      "sha256": "68660b22a802b08b726efb6fcc645b8513e8789418302ecbbc582f0ca44390c3"
+    },
+    {
+      "name": "browser_preview",
+      "status": "PASS",
+      "exit_code": 0,
+      "sha256": "8d31060daef8222831f1098676ce6e91acdf978b638917002d9564f8454a9dad"
+    },
+    {
+      "name": "native_typecheck",
+      "status": "PASS",
+      "exit_code": 0,
+      "sha256": "f0eed2ef23ae3c94c08b8397b0ac404ff1b95c75ccea2edb80df0e91e5566be6"
+    }
+  ],
+  "manual_uat": "PENDING"
+}

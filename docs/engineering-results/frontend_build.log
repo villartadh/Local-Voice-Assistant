@@ -1,0 +1,15 @@
+
+> local-voice-assistant@0.1.0 build
+> tsc --noEmit && vite build
+
+vite v7.3.8 building client environment for production...
+transforming...
+✓ 35 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.37 kB │ gzip:  0.27 kB
+dist/assets/index-69DvtqBB.css    9.26 kB │ gzip:  2.99 kB
+dist/assets/index-Be_rEGiY.js   242.73 kB │ gzip: 76.14 kB
+✓ built in 1.31s
+
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
