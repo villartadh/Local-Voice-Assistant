@@ -19,7 +19,7 @@ A privacy-first local desktop voice assistant built with Tauri 2, Rust, React 19
 The screenshots in [orb](docs/preview-orb.png) and [settings](docs/preview-settings.png) are the functional UI preview, not a live native AI session.
 
 ## Windows setup (development)
-1. Install Node.js 24, Rust stable through rustup, Visual Studio C++ Build Tools ("Desktop development with C++"), CMake, and WebView2.
+1. Install Node.js 24, Rust stable through rustup, Visual Studio C++ Build Tools ("Desktop development with C++"), CMake, 64-bit LLVM (including libclang.dll), Windows SDK, and WebView2. In PowerShell, run `./scripts/prepare-windows-build.ps1` before Cargo/Tauri; it checks for Windows-native headers and configures libclang for the session.
 2. Install Ollama, disable cloud features with the documented `OLLAMA_NO_CLOUD=1` user environment setting, and restart it. See https://docs.ollama.com/faq#how-do-i-disable-ollama-s-cloud-features. Run `powershell -File scripts/setup-models.ps1 -Embeddings` from this directory, or pull the models and download Whisper manually. `-Vision` adds the optional higher-memory vision model.
 3. In Settings → Setup, set the printed GGML model path and selected chat model. Save and check services to verify the file, Ollama model tags, and optional voice endpoint. Use a multilingual GGML model for non-English recognition, not an English-only checkpoint.
 4. Start an existing compatible Chatterbox server, or see [server/README.md](server/README.md). You can turn TTS off until the server is installed.

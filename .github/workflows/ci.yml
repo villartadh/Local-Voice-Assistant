@@ -39,7 +39,6 @@ jobs:
   windows-desktop:
     runs-on: windows-latest
     env:
-      WHISPER_DONT_GENERATE_BINDINGS: '1'
       CARGO_BUILD_JOBS: '2'
     steps:
       - uses: actions/checkout@v4
@@ -50,6 +49,9 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - run: npm ci
       - run: npm run build
+      - name: Prepare Windows-native Whisper bindings
+        shell: pwsh
+        run: ./scripts/prepare-windows-build.ps1
       - run: cargo test --locked --manifest-path src-tauri/Cargo.toml
       - run: npm run tauri -- build --bundles nsis
       - uses: actions/upload-artifact@v4
