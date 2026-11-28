@@ -7,11 +7,13 @@
   release. It is **not an accepted release line yet**. Preserve its existing history.
 - No accepted `baseline/<version>` or stable `v<version>` tag exists. Establish
   one only after required device UAT and explicit owner authorization.
-- GitHub branch rules (required checks, PRs, no force push/delete) should be
-  configured for the intended refs where supported. On 2026-11-29, both refs
-  returned protected=false and the visible rulesets list was empty. The
-  integration lacks administration access (403); use an authorized repository
-  administrator for enforcement. No direct development pushes to main.
+- GitHub [ruleset #28307741](https://github.com/villartadh/Local-Voice-Assistant/rules/28307741)
+  is active as of 2026-11-29 04:44 Asia/Manila, owner-authorized and verified
+  by ruleset metadata. It requires PRs and all five GitHub Actions checks for
+  main/develop; deletion and non-fast-forward updates are blocked, with no
+  bypass actors. Human approving-review count is zero; strict up-to-date
+  policy is not enabled. The G0 exact-head/base reconciliation and reviewed
+  diff remain mandatory procedural gates. No direct development pushes to main.
 - Do not remove active or unmerged refs. For cleanup, verify ancestry or
   patch equivalence, open PRs, and obtain deletion authorization.
 

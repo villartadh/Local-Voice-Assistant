@@ -24,7 +24,11 @@ browser-preview, windows-desktop). A failed, missing, in-progress, or skipped
 required job prevents the engineering merge. Reconcile the run's PR head/base
 and checkout tree before treating results as current. After a base change with
 a different tree, rerun the checks; PR retargeting and ready-for-review events
-also request a fresh gate.
+also request a fresh gate. Push-triggered CI is limited to main/develop;
+feature PRs receive their required gate through the pull_request event.
+Conflicting outcomes for the same head are investigated, not cherry-picked.
+The active GitHub ruleset requires the five checks and pull requests on main/develop;
+this contract additionally requires exact-head/base reconciliation.
 
 ## Developer evidence
 Use `node scripts/gate.mjs --profile frontend|core|browser|native|full` (one
@@ -38,4 +42,5 @@ Use the checkpoint ledger for actual run/PR/artifact IDs and results.
 ## Checkpoints
 - [Pre-alignment history](handoff-history/2026-11-29-pre-alignment.md)
 - [Verified v0.6.0 / v0.7.0 historical candidates](checkpoints/2026-11-29-v0.6-v0.7.md)
+- [Alignment recovery, protection and byte verification](checkpoints/2026-11-29-v0.7-alignment-recovery.md)
 - [UAT](UAT.md) remains PENDING HUMAN; no baseline accepted.

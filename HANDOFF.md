@@ -5,7 +5,7 @@
 - Canonical repository: https://github.com/villartadh/Local-Voice-Assistant (public).
 - Operating reference: [Project Handoff and Continuation Playbook v1.0](https://chatgpt.com/space/page_81715760d6148191b146cb71cd9950df).
 - Scope: authorized reversible engineering and development integration. Real device/data acceptance and release promotion require explicit owner authorization.
-- Last checkpoint: 2026-11-29T04:22:18+08:00; verify live refs and runs at resume.
+- Last checkpoint: 2026-11-29T04:47:01+08:00; verify live refs and runs at resume.
 - Instructions: [AGENTS.md](AGENTS.md), [G0–G7](docs/GATES.md), [release/recovery](docs/RELEASE.md).
 - Milestone: v0.7.0 performance + playbook alignment candidate, NOT PROMOTED.
 
@@ -17,11 +17,13 @@
 - Candidate branch: `feat/performance-latency`, [PR #8](https://github.com/villartadh/Local-Voice-Assistant/pull/8) retargeted to develop.
   Historical tested head `88a20fc8accb535861a2a550d9420e8ad12624ad`, run
   [46150718010](https://github.com/villartadh/Local-Voice-Assistant/actions/runs/46150718010), 5/5 PASS.
-  After alignment commit, fresh CI is required: resolve current exact head/base
-  SHA from PR #8 and current run, not the historical head here.
+  Alignment head `95cbf7c1d3dc3abc700259da8c97a596919e8a5b` produced
+  conflicting CI results (5/5 PASS vs 4/5 with native test timeout). A narrow
+  test-fixture correction requires a fresh gate; resolve live head/base and
+  run before merging. See [recovery checkpoint](docs/checkpoints/2026-11-29-v0.7-alignment-recovery.md).
 - Working-tree status at start: clean local tree at local SHA
-  `203ba39fa2e60f365787e5dbc67c91de981c5861`, verified identical to historical
-  remote tree `cde4df5e9a13f4a4e3463e34f4abfb0df26c68dc`; connector-published commit
+  `6468eedb6be5dd7e26b64e569db2931f5369fb24`, verified identical to alignment
+  remote tree `6de199a41be2c53ee85683fdebde4fdc2b461b47`; connector-published commit
   IDs may differ from local commit IDs. Reconcile source trees before publication.
 - Protected behavior: local loopback AI, explicit sensitive-tool consent,
   bounded transient audio/screen/diagnostics, cancellation, ordered speech,
@@ -59,10 +61,7 @@
 1. Fresh gate on PR #8 after alignment and retarget to develop. Confirm all five
    jobs on exact head/appropriate merge tree, artifact manifest correctness,
    no conflicts, then integrate only into develop.
-2. Configure GitHub branch protection via an authorized repository administrator.
-   Branch metadata confirmed main/develop unprotected; rulesets list empty.
-   Detailed protection endpoint returned 403 (integration lacks administration).
-   Procedural discipline is in effect, but platform enforcement is absent.
+2. **Completed:** approved [active ruleset #28307741](https://github.com/villartadh/Local-Voice-Assistant/rules/28307741) protects main/develop with required PRs, all five checks, no force push or deletion, and no bypass actors. No required human code-review count; the procedural fresh exact-base/head gate still applies.
 3. v0.8.0 Windows UI refinement, scalable Settings/orb, keyboard/accessibility
    and 100/125/150% display checks; regressions required.
 4. v0.9 pilot; Windows real models, microphone, hotkeys, privacy, performance,
@@ -70,8 +69,10 @@
 
 ## Gate ledger
 Historical exact candidate results: [checkpoint evidence](docs/checkpoints/2026-11-29-v0.6-v0.7.md).
-Local targeted on alignment changes: 25 JS tests PASS, TypeScript/Vite build
-PASS, clean diff check. Fresh hosted G0–G6 pending until new evidence exists.
+Local targeted on alignment recovery: 25 JS tests PASS, TypeScript/Vite build
+PASS, clean diff check. Fresh hosted G0–G6 pending on the corrected candidate.
+Historical package bytes and alignment manifest independently verified; the
+competing failure prevents treating the alignment head as a current green gate.
 Local native Rust toolchain unavailable; no fresh local native test claimed.
 G7: PENDING HUMAN. [Gate definitions and commands](docs/GATES.md).
 Local targeted: `npm test && npm run build`; developer full:

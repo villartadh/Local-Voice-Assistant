@@ -1,6 +1,9 @@
 name: Voice Assistant engineering gate
 on:
   push:
+    # Feature branches get their required gate from the pull_request event.
+    # Avoid duplicate Windows builds for the same PR update.
+    branches: [main, develop]
   pull_request:
     types: [opened, synchronize, reopened, edited, ready_for_review]
   workflow_dispatch:
