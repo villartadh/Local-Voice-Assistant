@@ -203,16 +203,27 @@ mod tests {
     #[test]
     fn bounded_powershell_runner_handles_success_failure_limit_and_timeout() {
         let ok = || false;
-        assert_eq!(powershell("[Console]::Write('test')", 32, Duration::from_secs(12), &ok).unwrap(), "test");
-        assert!(powershell("exit 1", 32, Duration::from_secs(12), &ok).is_err());
-        assert!(powershell("[Console]::Write('x'*1024)", 32, Duration::from_secs(12), &ok).is_err());
+        // A hosted Windows runner can take longer to initialize PowerShell
+        // under parallel test load. This allowance is for fixtures only;
+        // real clipboard/app/screenshot actions keep their bounded deadlines.
+        let fixture_timeout = Duration::from_secs(60);
+        assert_eq!(TEXT_TIMEOUT, Duration::from_secs(12));
+        assert_eq!(SCREEN_TIMEOUT, Duration::from_secs(20));
+        assert_eq!(powershell("[Console]::Write('test')", 32, fixture_timeout, &ok).unwrap(), "test");
+        assert_eq!(powershell("exit 1", 32, fixture_timeout, &ok).unwrap_err().to_string(), "Desktop command failed (check OS permissions)");
+        assert_eq!(powershell("[Console]::Write('x'*1024)", 32, fixture_timeout, &ok).unwrap_err().to_string(), "Desktop output too large");
         let start = Instant::now();
-        assert!(powershell("Start-Sleep -Seconds 30", 32, Duration::from_millis(150), &ok).is_err());
-        assert!(start.elapsed() < Duration::from_secs(10));
-        assert!(powershell("Start-Sleep -Seconds 30", 32, Duration::from_secs(12), &|| true).is_err());
+        assert_eq!(powershell("Start-Sleep -Seconds 120", 32, Duration::from_millis(150), &ok).unwrap_err().to_string(), "Desktop command reached its time limit");
+        assert!(start.elapsed() < Duration::from_secs(30));
+        assert_eq!(powershell("Start-Sleep -Seconds 120", 32, fixture_timeout, &|| true).unwrap_err().to_string(), "Desktop action cancelled before launch");
+        let first_poll = std::cell::Cell::new(None::<Instant>);
+        let cancelled = || match first_poll.get() {
+            None => { first_poll.set(Some(Instant::now())); false }
+            Some(started) => started.elapsed() >= Duration::from_millis(150),
+        };
         let start = Instant::now();
-        assert!(powershell("Start-Sleep -Seconds 30", 32, Duration::from_secs(12), &|| start.elapsed() >= Duration::from_millis(150)).is_err());
-        assert!(start.elapsed() < Duration::from_secs(10));
+        assert_eq!(powershell("Start-Sleep -Seconds 120", 32, fixture_timeout, &cancelled).unwrap_err().to_string(), "Desktop action cancelled");
+        assert!(start.elapsed() < Duration::from_secs(30));
     }
     #[test]
     fn windows_png_boundary_checks() {

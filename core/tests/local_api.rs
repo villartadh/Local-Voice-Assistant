@@ -252,3 +252,21 @@ fn model_identifiers_reject_whitespace() {
     cfg.embedding_model = "some-model:cloud ".into();
     assert!(cfg.validate().is_err());
 }
+
+#[tokio::test]
+async fn performance_profiles_bound_local_chat_requests() {
+    let (url, join) = fake_http(|path, body| {
+        assert_eq!(path, "/api/chat");
+        assert_eq!(body["options"]["num_ctx"], 2048);
+        assert_eq!(body["options"]["num_predict"], 256);
+        assert_eq!(body["keep_alive"], "0");
+        (200,"application/x-ndjson",b"{\"message\":{\"content\":\"OK\"},\"done\":true}\n".to_vec())
+    }, 1);
+    let mut cfg = Config::default();
+    cfg.ollama_url = url;
+    cfg.performance_profile = "low_memory".into();
+    assert_eq!(chat_stream(&client().unwrap(), &cfg, &[Message::text("user","Hi")], &[], |_| {}).await.unwrap().content,"OK");
+    join.join().unwrap();
+    cfg.performance_profile = "unknown".into();
+    assert!(cfg.validate().is_err());
+}

@@ -107,3 +107,36 @@ test('gate plan only expands fixed named checks',async()=>{
  assert.throws(()=>gatePlan(['--browser','--browser']));
  assert.throws(()=>gatePlan(['--unknown']));
 });
+
+test('performance profiles are bounded and missing timings are not zero measurements',async()=>{
+ const {performanceProfiles,durationLabel}=await import('../src/contracts.ts');
+ assert.equal(defaultConfig.performance_profile,'balanced');
+ const low=performanceProfiles.find(p=>p.id==='low_memory'),balanced=performanceProfiles.find(p=>p.id==='balanced');
+ assert.ok(low.context<balanced.context);assert.ok(low.response<balanced.response);
+ assert.equal(low.cache,false);assert.ok(low.speechMiB<balanced.speechMiB);
+ assert.equal(durationLabel(null),'Not measured');assert.equal(durationLabel(0),'0 ms');assert.equal(durationLabel(1500),'1.50 s');
+});
+test('audio queue rejects over-budget index and bytes without damaging current playback',async()=>{
+ const plays=[];const p=new OrderedAudio(async w=>{plays.push(w)},()=>{},()=>{});
+ p.reset(8);
+ assert.equal(p.enqueue(8,16,'unexpected'),'limited');
+ assert.equal(p.enqueue(8,0,'x'.repeat(32*1024*1024+1)),'limited');
+ assert.equal(p.enqueue(8,0,'normal'),'queued');
+ await new Promise(r=>setImmediate(r));assert.deepEqual(plays,['normal']);
+ p.reset(9);assert.equal(p.enqueue(8,1,'stale'),'ignored');
+ assert.equal(p.enqueue(9,0,'new'),'queued');
+ await new Promise(r=>setImmediate(r));assert.deepEqual(plays,['normal','new']);
+});
+
+test('playback completion is reported only after backend done and all emitted chunks finish',async()=>{
+ const completed=[],resolves=[];
+ const p=new OrderedAudio(()=>new Promise(r=>resolves.push(r)),()=>{},()=>{},id=>completed.push(id));
+ p.reset(2);p.enqueue(2,0,'first');p.enqueue(2,1,'second');
+ p.finishInput(2,2);assert.deepEqual(completed,[]);
+ resolves.shift()();await new Promise(r=>setImmediate(r));assert.deepEqual(completed,[]);
+ resolves.shift()();await new Promise(r=>setImmediate(r));assert.deepEqual(completed,[2]);
+ p.finishInput(2,2);assert.deepEqual(completed,[2]);
+ p.reset(3);p.finishInput(3,0);assert.deepEqual(completed,[2]);
+ p.reset(4);p.enqueue(4,0,'later');p.finishInput(4,1);p.reset(5);
+ resolves.shift()();await new Promise(r=>setImmediate(r));assert.deepEqual(completed,[2]);
+});

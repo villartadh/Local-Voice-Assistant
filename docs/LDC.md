@@ -1,5 +1,5 @@
-# Local Development Companion — v0.6.0
-This Windows-first adapter follows the shared LDC distinction between engineering gates and manual UAT. Main is an integration branch, not an accepted baseline.
+# Local Development Companion — v0.7.0
+This Windows-first adapter follows the shared LDC distinction between engineering gates and manual UAT. Develop is the active integration branch. Main is a frozen historical checkpoint, not an accepted baseline.
 
 ## Runtime (Settings → Diagnostics)
 - Run explicit local service checks; no inference or capture. Unavailable or unconfirmed is not a failed device acceptance case.
@@ -14,4 +14,4 @@ node scripts/gate.mjs --profile frontend
 node scripts/gate.mjs --profile full
 node scripts/verify-gate.mjs evidence/gate-SESSION
 ```
-Each invocation has a new evidence directory. The manifest declares version, git commit/dirty flag, profile, duration, status, log checksums and manual_uat=PENDING. Verification proves only evidence integrity, not authentic provenance or acceptance. Raw test logs remain local unless reviewed and deliberately shared. Next engineering upgrade: measured stage latency and resource tuning; real Ryzen/GTX hardware UAT remains pending.
+Each invocation has a new evidence directory. The manifest declares version, git commit/dirty flag, profile, duration, status, log checksums and manual_uat=PENDING. Verification proves only evidence integrity, not authentic provenance or acceptance. See [G0–G7 gate contract](GATES.md) and [release/recovery policy](RELEASE.md). Hosted Windows CI additionally binds installer and smoke report SHA-256, source head/base/checkout tree, and run/attempt in a verified candidate manifest. Raw test logs remain local unless reviewed and deliberately shared. Performance tab now exposes payload-free stage timings and profiles; support exports include the latest eight latency samples. Audio-ready, actual UI-reported playback start, emitted-queue drain and backend completion are distinct. Real Ryzen/GTX hardware UAT and RAM/VRAM benchmarking remain pending.
