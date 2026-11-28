@@ -1,9 +1,22 @@
 import {invoke} from '@tauri-apps/api/core';
 import {listen} from '@tauri-apps/api/event';
 import packageInfo from '../package.json';
-import {defaultConfig,modelInstalled,type KnowledgeSearchReport,type Config,type VoiceEvent,type KnowledgeSource} from './contracts';
+import {defaultConfig,modelInstalled,type DiagnosticCode,type DiagnosticEntry,type SessionReport,type SessionProbe,type KnowledgeSearchReport,type Config,type VoiceEvent,type KnowledgeSource} from './contracts';
 export const native=typeof window!=='undefined'&&'__TAURI_INTERNALS__' in window;
 let config:Config=structuredClone(defaultConfig);
+const pretendRecovery=typeof window!=='undefined'&&new URLSearchParams(window.location.search).has('demoRecovery');
+let saved=false;
+let backup:Config|null=pretendRecovery?{...structuredClone(defaultConfig),chat_model:'qwen3:1.7b'}:null;
+let currentInvalid=pretendRecovery;
+let probe:SessionProbe|null=null;
+let sequence=0;let discarded=0;
+const started=performance.now();
+let journal:DiagnosticEntry[]=[];
+const log=(code:DiagnosticCode,turn=0)=>{if(journal.length>=256){journal.shift();discarded++;}journal.push({code,sequence:++sequence,elapsed_ms:Math.round(performance.now()-started),turn})};
+log('session_started');log(pretendRecovery?'config_invalid':'config_missing');log('hotkey_unavailable');
+function report():SessionReport{
+ return {schema:1,version:packageInfo.version,platform:'UI preview',manual_uat:'PENDING',config:{current:currentInvalid?'invalid':saved?'valid':'missing',backup:backup?'valid':'missing'},talk_registered:false,dismiss_registered:false,restart_required:config.hotkey_profile!=='ctrl-alt-z-x',saved_probe:probe,elapsed_ms:Math.round(performance.now()-started),discarded_events:discarded,events:[...journal]};
+}
 let sources:KnowledgeSource[]=[];
 const sourceText=new Map<string,string>();
 let revision=0;
@@ -22,7 +35,13 @@ let timer:ReturnType<typeof setTimeout>|undefined;
 let recording=false;
 let previewNonce=0;
 let pendingApproval:{turn:number;nonce:number;tool:string}|null=null;
-const previewEvent=(kind:string,data:unknown)=>emit({turn:id,kind,data});
+const previewEvent=(kind:string,data:unknown)=>{
+ const codes:Record<string,DiagnosticCode>={reset:'turn_reset',done:'turn_complete',error:'turn_error',warning:'turn_warning',tool:'tool_started',approval:'approval_requested',approval_closed:'approval_closed'};
+ const states:Record<string,DiagnosticCode>={starting:'capture_starting',listening:'listening',processing:'processing',thinking:'thinking'};
+ const code=kind==='state'?states[String(data)]:kind==='tool_result'?((data as {status:string}).status==='completed'?'tool_completed':'tool_not_completed'):codes[kind];
+ if(code)log(code,id);
+ emit({turn:id,kind,data});
+};
 function reset(){if(timer)clearTimeout(timer);recording=false;pendingApproval=null;id++;previewEvent('reset',null)}
 function settlePreviewApproval(allow:boolean,expired=false){
  const pending=pendingApproval;if(!pending)return;
@@ -56,7 +75,11 @@ export async function command<T=void>(name:string,args:Record<string,unknown>={}
  switch(name){
  case 'get_setup_required':value=new URLSearchParams(window.location.search).has('setup');break;
  case 'get_config':value=structuredClone(config);break;
- case 'set_config':config=structuredClone(args.config as Config);break;
+ case 'set_config':if(saved&&!currentInvalid)backup=structuredClone(config);config=structuredClone(args.config as Config);saved=true;currentInvalid=false;probe=null;log('config_saved');break;
+ case 'get_session_report':value=report();break;
+ case 'clear_diagnostic_journal':journal=[];discarded=0;probe=null;log('journal_cleared');break;
+ case 'export_session_report':value='UI preview — no file was created';break;
+ case 'restore_settings_backup':if(!backup)throw new Error('No valid settings backup');config=structuredClone(backup);saved=true;currentInvalid=false;probe=null;log('config_recovered');reset();value=structuredClone(config);break;
  case 'start_recording':if(!recording){reset();recording=true;previewEvent('state','listening');timer=setTimeout(()=>{recording=false;previewEvent('error','Recording reached the 60-second limit and was discarded; release and try again')},new URLSearchParams(window.location.search).has('demoTimeout')?800:60000);}break;
  case 'stop_recording':if(recording)previewRespond('Demo voice input');break;
  case 'cancel_recording':if(recording)reset();break;
@@ -70,6 +93,7 @@ export async function command<T=void>(name:string,args:Record<string,unknown>={}
  const draft=name==='scan_local_setup'?args.config as Config:config;
  const path='C:/Users/Demo/AppData/Local/LocalVoiceAssistant/models/ggml-base.bin';
  const health={whisper_file_exists:demo&&draft.whisper_model===path,ollama_reachable:demo,available_models:demo?['qwen3:1.7b','qwen3:4b','nomic-embed-text:latest','example:cloud']:[],tts_health_endpoint_ok:false,version:packageInfo.version,platform:'UI preview',strict_loopback:true};
+ if(name==='diagnostics'){probe={whisper_file_present:health.whisper_file_exists,ollama_api:health.ollama_reachable,chat_tag:demo?modelInstalled(draft.chat_model,health.available_models):null,embedding_tag:demo&&draft.tools.search_knowledge?modelInstalled(draft.embedding_model,health.available_models):null,vision_tag:demo&&draft.tools.take_screenshot?modelInstalled(draft.vision_model,health.available_models):null,tts_health:draft.tts_enabled?false:null};log('service_check');}
  value=name==='scan_local_setup'?{health,managed_whisper_path:demo?path:null}:health;
  break;
  }

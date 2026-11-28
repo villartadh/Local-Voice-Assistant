@@ -85,3 +85,25 @@ test('knowledge compatibility identifies legacy and changed models without asser
  assert.match(knowledgeCompatibility(source,'different-model'),/Different model/);
  assert.match(knowledgeCompatibility(source,'nomic-embed-text'),/checked during search/);
 });
+
+test('diagnostic advice distinguishes unavailable and unchecked services',async()=>{
+ const {diagnosticAdvice,diagnosticEventLabel}=await import('../src/contracts.ts');
+ const report={schema:1,version:'test',platform:'windows',manual_uat:'PENDING',config:{current:'invalid',backup:'valid'},talk_registered:false,dismiss_registered:true,restart_required:true,saved_probe:null,elapsed_ms:0,discarded_events:0,events:[]};
+ const advice=diagnosticAdvice(report);
+ assert.ok(advice.some(a=>a.includes('valid settings backup')));
+ assert.ok(advice.some(a=>a.includes('No live check')));
+ assert.ok(advice.some(a=>a.includes('Quit from the tray')));
+ const checked=diagnosticAdvice({...report,saved_probe:{whisper_file_present:false,ollama_api:true,chat_tag:false,embedding_tag:null,vision_tag:null,tts_health:null}});
+ assert.ok(checked.some(a=>a.includes('exact saved chat model')));
+ assert.ok(!checked.some(a=>a.includes('Chatterbox')));
+ assert.equal(diagnosticEventLabel('turn_error'),'Turn failed');
+});
+test('gate plan only expands fixed named checks',async()=>{
+ const {gatePlan}=await import('../scripts/gate-plan.mjs');
+ assert.deepEqual(gatePlan(['--profile','frontend']).steps,['frontend_unit','frontend_build']);
+ assert.deepEqual(gatePlan(['--profile','full']).steps,['frontend_unit','frontend_build','rust_core','browser_preview','native_desktop']);
+ assert.deepEqual(gatePlan(['--browser','--native-check']).steps,['frontend_unit','frontend_build','rust_core','browser_preview','native_typecheck']);
+ assert.throws(()=>gatePlan(['--profile','constructor']));
+ assert.throws(()=>gatePlan(['--browser','--browser']));
+ assert.throws(()=>gatePlan(['--unknown']));
+});

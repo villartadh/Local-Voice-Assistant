@@ -82,36 +82,9 @@ impl Config {
         self.tools.get(name).copied().unwrap_or(false) && (name != "open_url" || self.allow_browser)
     }
 }
-pub fn load_config(path: &Path) -> Result<Config> {
-    if !path.exists() {
-        return Ok(Config::default());
-    }
-    let cfg: Config = serde_json::from_slice(&std::fs::read(path)?)?;
-    cfg.validate()?;
-    Ok(cfg)
-}
-pub fn save_config(path: &Path, cfg: &Config) -> Result<()> {
-    cfg.validate()?;
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)?;
-    }
-    // Staging + platform-safe replacement; preserve previous settings during errors.
-    let temp = path.with_extension("tmp");
-    let backup = path.with_extension("bak");
-    std::fs::write(&temp, serde_json::to_vec_pretty(cfg)?)?;
-    if path.exists() {
-        std::fs::copy(path, &backup)?;
-        #[cfg(windows)]
-        std::fs::remove_file(path)?;
-    }
-    if let Err(e) = std::fs::rename(&temp, path) {
-        if backup.exists() && !path.exists() {
-            let _ = std::fs::copy(&backup, path);
-        }
-        return Err(e.into());
-    }
-    Ok(())
-}
+pub mod recovery;
+pub fn load_config(path: &Path) -> Result<Config> { recovery::load(path) }
+pub fn save_config(path: &Path, cfg: &Config) -> Result<()> { recovery::save(path, cfg) }
 pub fn client() -> Result<Client> {
     Ok(Client::builder()
         .no_proxy()
@@ -430,7 +403,7 @@ pub fn valid_embedding(vector: &[f32]) -> bool {
         && vector.iter().all(|x| x.is_finite())
         && vector.iter().any(|x| *x != 0.0)
 }
-async fn bounded_json(response: reqwest::Response, limit: usize) -> Result<Value> {
+pub async fn bounded_json(response: reqwest::Response, limit: usize) -> Result<Value> {
     let response = response.error_for_status()?;
     if response.content_length().is_some_and(|n| n > limit as u64) {
         bail!("Local service response exceeds size limit");

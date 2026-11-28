@@ -88,3 +88,39 @@ export function setupReadiness(config:Config,health:Diagnostics|null) {
  ];
  return {checks,textReady:health?.ollama_reachable===true&&model(config.chat_model)==='available',voiceInputReady:file==='available',voiceOutputConfirmed:config.tts_enabled&&health?.tts_health_endpoint_ok===true};
 }
+
+export type SettingsFileState='missing'|'valid'|'invalid'|'unreadable';
+export type SessionProbe={
+ whisper_file_present:boolean;ollama_api:boolean;chat_tag:boolean|null;embedding_tag:boolean|null;vision_tag:boolean|null;tts_health:boolean|null;
+};
+export const diagnosticLabels={
+ session_started:'Session started',config_missing:'Settings not found',config_loaded:'Settings loaded',config_invalid:'Settings invalid or unreadable',
+ config_saved:'Settings saved',config_recovered:'Settings backup restored',hotkeys_ready:'Global shortcuts registered',hotkey_unavailable:'A global shortcut could not register',
+ turn_reset:'Turn reset or cancelled',capture_starting:'Opening microphone',listening:'Listening',processing:'Processing speech',thinking:'Local model processing',
+ turn_complete:'Turn completed',turn_error:'Turn failed',turn_warning:'Turn warning',tool_started:'Tool requested',tool_completed:'Tool completed',tool_not_completed:'Tool not completed',
+ approval_requested:'Permission requested',approval_closed:'Permission closed',service_check:'Saved services checked',journal_cleared:'Journal cleared'
+} as const;
+export type DiagnosticCode=keyof typeof diagnosticLabels;
+export type DiagnosticEntry={sequence:number;elapsed_ms:number;turn:number;code:DiagnosticCode};
+export type SessionReport={schema:1;version:string;platform:string;manual_uat:'PENDING';config:{current:SettingsFileState;backup:SettingsFileState};
+ talk_registered:boolean;dismiss_registered:boolean;restart_required:boolean;saved_probe:SessionProbe|null;elapsed_ms:number;discarded_events:number;events:DiagnosticEntry[]};
+export function diagnosticAdvice(report:SessionReport):string[]{
+ const advice:string[]=[];
+ if(report.config.current==='invalid'||report.config.current==='unreadable'||report.config.current==='missing'){
+  advice.push(report.config.backup==='valid'?'A valid settings backup is available. Restore it explicitly or configure the assistant in Setup.':'Open Setup and save valid settings. No valid backup is confirmed.');
+ }
+ if(report.restart_required)advice.push('Quit from the tray and reopen to register the saved shortcut profile.');
+ if(!report.talk_registered||!report.dismiss_registered)advice.push('A global shortcut is not registered. Use on-screen controls or choose another shortcut profile.');
+ const probe=report.saved_probe;
+ if(!probe)advice.push('Run Check services to inspect the saved configuration. No live check is recorded.');
+ else {
+  if(!probe.whisper_file_present)advice.push('Select an existing Whisper model in Setup. Text chat is still possible.');
+  if(!probe.ollama_api)advice.push('Start Ollama locally and verify the loopback URL, then check services again.');
+  if(probe.chat_tag===false)advice.push('Install or select the exact saved chat model in Setup.');
+  if(probe.embedding_tag===false)advice.push('Install the saved embedding model or disable knowledge search.');
+  if(probe.vision_tag===false)advice.push('Install the saved vision model or disable screen analysis.');
+  if(probe.tts_health===false)advice.push('Check the local Chatterbox server, or turn off spoken replies to continue with text.');
+ }
+ return advice.length?advice:['No issue detected by these limited checks. Actual voice and model behavior still require testing.'];
+}
+export function diagnosticEventLabel(code:DiagnosticCode):string {return diagnosticLabels[code]??'Unknown diagnostic event'}

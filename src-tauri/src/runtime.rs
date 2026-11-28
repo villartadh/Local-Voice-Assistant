@@ -1,4 +1,4 @@
-use crate::{audio, desktop};
+use crate::{audio, desktop, diagnostics as journal};
 use anyhow::{anyhow, bail, Context, Result};
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -93,6 +93,8 @@ struct Engine(Arc<Shared>);
 struct Shared {
     config: Mutex<Config>,
     config_path: PathBuf,
+    config_generation: AtomicU64,
+    journal: Mutex<journal::Journal>,
     setup_required: AtomicBool,
     db_path: PathBuf,
     active: Mutex<Active>,
@@ -113,6 +115,11 @@ struct Event {
     data: Value,
 }
 fn send(app: &AppHandle, id: u64, kind: &str, data: Value) {
+    if let Some(code) = journal::event_code(kind, &data) {
+        if let Some(engine) = app.try_state::<Engine>() {
+            engine.0.journal.lock().unwrap().record(id, code);
+        }
+    }
     let _ = app.emit_to(
         "main",
         "voice-event",
@@ -151,11 +158,13 @@ fn show_settings(app: &AppHandle) {
     }
 }
 impl Engine {
-    fn new(config: Config, config_path: PathBuf, db_path: PathBuf, setup_required: bool) -> Self {
+    fn new(config: Config, config_path: PathBuf, db_path: PathBuf, setup_required: bool, startup: voice_core::recovery::FileState) -> Self {
         let hotkeys = HotkeyStatus::new(&config.hotkey_profile);
         Self(Arc::new(Shared {
             config: Mutex::new(config),
             config_path,
+            config_generation: AtomicU64::new(0),
+            journal: Mutex::new(journal::Journal::new(startup)),
             setup_required: AtomicBool::new(setup_required),
             db_path,
             active: Mutex::new(Active::default()),
@@ -581,12 +590,64 @@ fn get_setup_required(state: State<'_, Engine>) -> bool {
     state.0.setup_required.load(Ordering::SeqCst)
 }
 #[tauri::command]
-fn set_config(state: State<'_, Engine>, config: Config) -> Result<(), String> {
+fn set_config(window: tauri::WebviewWindow, state: State<'_, Engine>, config: Config) -> Result<(), String> {
+    settings_only(&window)?;
     let mut current = state.0.config.lock().unwrap();
     voice_core::save_config(&state.0.config_path, &config).map_err(err)?;
     *current = config;
     state.0.setup_required.store(false, Ordering::SeqCst);
+    state.0.config_generation.fetch_add(1, Ordering::SeqCst);
+    let mut journal = state.0.journal.lock().unwrap();
+    journal.probe = None;
+    journal.record(0, journal::Code::ConfigSaved);
     Ok(())
+}
+fn settings_only(window: &tauri::WebviewWindow) -> Result<(), String> {
+    if window.label() != "settings" { return Err("This action requires the Settings window".into()); }
+    Ok(())
+}
+fn session_report(engine: &Engine) -> journal::Report {
+    let config = engine.0.config.lock().unwrap();
+    let recovery = voice_core::recovery::status(&engine.0.config_path);
+    let hotkeys = engine.0.hotkeys.lock().unwrap();
+    engine.0.journal.lock().unwrap().report(recovery, hotkeys.talk_registered, hotkeys.dismiss_registered, hotkeys.profile != config.hotkey_profile)
+}
+#[tauri::command]
+fn get_session_report(window: tauri::WebviewWindow, state: State<'_, Engine>) -> Result<journal::Report, String> {
+    settings_only(&window)?;
+    Ok(session_report(state.inner()))
+}
+#[tauri::command]
+fn clear_diagnostic_journal(window: tauri::WebviewWindow, state: State<'_, Engine>) -> Result<(), String> {
+    settings_only(&window)?;
+    state.0.journal.lock().unwrap().clear();
+    Ok(())
+}
+#[tauri::command]
+fn export_session_report(window: tauri::WebviewWindow, state: State<'_, Engine>) -> Result<String, String> {
+    settings_only(&window)?;
+    let directory = state.0.config_path.parent().ok_or("Missing app data directory")?.join("support");
+    let report = session_report(state.inner());
+    let path = journal::export(&directory, &report).map_err(err)?;
+    Ok(path.to_string_lossy().into_owned())
+}
+#[tauri::command]
+fn restore_settings_backup(window: tauri::WebviewWindow, app: AppHandle, state: State<'_, Engine>) -> Result<Config, String> {
+    settings_only(&window)?;
+    let restored = {
+        let mut current = state.0.config.lock().unwrap();
+        let restored = voice_core::recovery::restore(&state.0.config_path).map_err(err)?;
+        *current = restored.clone();
+        state.0.setup_required.store(false, Ordering::SeqCst);
+        state.0.config_generation.fetch_add(1, Ordering::SeqCst);
+        let mut journal = state.0.journal.lock().unwrap();
+        journal.probe = None;
+        journal.record(0, journal::Code::ConfigRecovered);
+        restored
+    };
+    // Cancel any in-flight turn using superseded settings/permissions.
+    state.invalidate(&app, false);
+    Ok(restored)
 }
 #[tauri::command]
 fn start_recording(app: AppHandle, state: State<'_, Engine>) {
@@ -684,8 +745,32 @@ async fn search_knowledge_preview(window: tauri::WebviewWindow, state: State<'_,
     voice_core::rag::search(&engine.0.db_path, &http, &engine.cfg(), &query).await.map_err(err)
 }
 #[tauri::command]
-async fn diagnostics(state: State<'_, Engine>) -> Result<Value, String> {
-    diagnostics_for_config(&state.cfg()).await
+async fn diagnostics(window: tauri::WebviewWindow, state: State<'_, Engine>) -> Result<Value, String> {
+    settings_only(&window)?;
+    let (cfg, generation) = {
+        let cfg = state.0.config.lock().unwrap();
+        (cfg.clone(), state.0.config_generation.load(Ordering::SeqCst))
+    };
+    let health = diagnostics_for_config(&cfg).await?;
+    let api = health["ollama_reachable"].as_bool().unwrap_or(false);
+    let installed = |name: &str| if api {
+        Some(health["available_models"].as_array().is_some_and(|models| models.iter().any(|m|
+            m.as_str().is_some_and(|tag| voice_core::normalize_model_tag(tag) == voice_core::normalize_model_tag(name)))))
+    } else { None };
+    let probe = journal::Probe {
+        whisper_file_present: health["whisper_file_exists"].as_bool().unwrap_or(false), ollama_api: api,
+        chat_tag: installed(&cfg.chat_model),
+        embedding_tag: if cfg.enabled("search_knowledge") { installed(&cfg.embedding_model) } else { None },
+        vision_tag: if cfg.enabled("take_screenshot") { installed(&cfg.vision_model) } else { None },
+        tts_health: cfg.tts_enabled.then(|| health["tts_health_endpoint_ok"].as_bool().unwrap_or(false)),
+    };
+    let _current = state.0.config.lock().unwrap();
+    if state.0.config_generation.load(Ordering::SeqCst) == generation {
+        let mut journal = state.0.journal.lock().unwrap();
+        journal.probe = Some(probe);
+        journal.record(0, journal::Code::ServiceCheck);
+    }
+    Ok(health)
 }
 async fn diagnostics_for_config(c: &Config) -> Result<Value, String> {
     let http = voice_core::client().map_err(err)?;
@@ -700,17 +785,20 @@ async fn diagnostics_for_config(c: &Config) -> Result<Value, String> {
             .ok()?
             .error_for_status()
             .ok()?;
-        let tags: Value = resp.json().await.ok()?;
+        let tags = voice_core::bounded_json(resp, 1024 * 1024).await.ok()?;
         Some(
             tags["models"]
                 .as_array()?
                 .iter()
                 .filter_map(|m| m["name"].as_str())
+                .filter(|tag| tag.len() <= 512 && !tag.chars().any(|c| c.is_control() || c.is_whitespace()))
+                .take(2048)
                 .map(str::to_owned)
                 .collect::<Vec<_>>(),
         )
     };
     let tts_task = async {
+        if !c.tts_enabled { return false; }
         http.get(format!("{tts}/health"))
             .timeout(std::time::Duration::from_secs(5))
             .send()
@@ -804,11 +892,13 @@ pub fn run() {
             let _ = app.set_activation_policy(tauri::ActivationPolicy::Accessory);
             let dir = app.path().app_config_dir()?;
             let path = dir.join("config.json");
-            let mut setup_required = !path.is_file();
+            let startup = voice_core::recovery::status(&path).current;
+            let mut setup_required = startup != voice_core::recovery::FileState::Valid;
             let config = match voice_core::load_config(&path) {
                 Ok(c) => c,
                 Err(e) => {
-                    eprintln!("Config validation failed; using safe defaults: {e}");
+                    eprintln!("Config validation failed; using safe defaults.");
+                    let _ = e;
                     setup_required = true;
                     Config::default()
                 }
@@ -818,6 +908,7 @@ pub fn run() {
                 path,
                 dir.join("knowledge.sqlite3"),
                 setup_required,
+                startup,
             ));
             let show = MenuItem::with_id(app, "show", "Show assistant", true, None::<&str>)?;
             let settings = MenuItem::with_id(app, "settings", "Settings", true, None::<&str>)?;
@@ -855,6 +946,7 @@ pub fn run() {
                 status.talk_registered = talk_result.is_ok();
                 status.dismiss_registered = dismiss_result.is_ok();
             }
+            engine.0.journal.lock().unwrap().record(0, if talk_result.is_ok() && dismiss_result.is_ok() { journal::Code::HotkeysReady } else { journal::Code::HotkeyUnavailable });
             if let Err(e) = talk_result {
                 eprintln!("Push-to-talk hotkey unavailable: {e}");
                 show_settings(app.handle());
@@ -901,6 +993,10 @@ pub fn run() {
             reindex_source,
             search_knowledge_preview,
             diagnostics,
+            get_session_report,
+            clear_diagnostic_journal,
+            export_session_report,
+            restore_settings_backup,
             scan_local_setup,
             launch_windows_model_setup
         ])
