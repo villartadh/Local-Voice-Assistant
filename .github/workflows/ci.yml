@@ -2,6 +2,7 @@ name: Voice Assistant engineering gate
 on:
   push:
   pull_request:
+    types: [opened, synchronize, reopened, edited, ready_for_review]
   workflow_dispatch:
 
 permissions:
@@ -57,6 +58,8 @@ jobs:
       - name: Verify installed Windows application
         shell: pwsh
         run: ./scripts/test-windows-installer.ps1
+      - name: Bind Windows candidate to exact source and installer evidence
+        run: node scripts/candidate-manifest.mjs
       - name: Upload Windows installer smoke evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -64,6 +67,14 @@ jobs:
           name: windows-installer-smoke-evidence
           path: evidence/windows-installer-smoke.json
           if-no-files-found: warn
+      - name: Upload candidate manifest and checksum
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-candidate-manifest
+          path: |
+            evidence/windows-candidate-manifest.json
+            evidence/windows-candidate-manifest.sha256
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
           name: local-voice-assistant-windows-candidate
