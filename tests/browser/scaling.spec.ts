@@ -22,6 +22,8 @@ for(const {scale,orbHeight,settingsWidth,settingsHeight} of [
       await expect(page.getByRole('textbox',{name:'Type a message'})).toBeInViewport({ratio:.9});
       await expect(page.getByRole('button',{name:'Send message'})).toBeInViewport({ratio:.9});
       await noHorizontalOverflow(page);
+      const hint=page.locator('.empty-chat p');
+      if(await hint.isVisible())await expect(hint).toBeInViewport({ratio:1});
       expect(await page.evaluate(()=>document.documentElement.scrollHeight<=innerHeight+1)).toBe(true);
       await page.screenshot({path:info.outputPath('orb.png'),animations:'disabled'});
       const collapse=page.getByRole('button',{name:'Collapse'});
@@ -37,6 +39,12 @@ for(const {scale,orbHeight,settingsWidth,settingsHeight} of [
       await page.goto('/?settings=1');
       const nav=page.getByRole('navigation',{name:'Settings sections'});
       await expect(nav.getByRole('button',{name:'Config',exact:true})).toBeEnabled();
+      // The fixed save footer reserves space; it must never cover a form control.
+      const content=page.locator('.settings-content');
+      const footer=page.locator('.settings-footer');
+      const c=await content.boundingBox();const f=await footer.boundingBox();
+      expect(c&&f&&c.y+c.height<=f.y+1).toBe(true);
+      await expect(page.getByRole('button',{name:'Save settings'})).toBeInViewport({ratio:.9});
       await page.screenshot({path:info.outputPath('settings.png'),animations:'disabled'});
       for(const tab of ['Setup','Config','Voice & hotkeys','Tools','Knowledge','Performance','Diagnostics']){
         const button=nav.getByRole('button',{name:tab,exact:true});

@@ -54,6 +54,9 @@
 - v0.8.0: work-area-aware orb and Settings geometry, compact layout, keyboard
   navigation, safer consent focus, reduced-motion/high-contrast handling;
   new portable geometry and synthetic browser DPI regression fixtures.
+- Visual QA of the first v0.8 hosted screenshots revealed clipped helper text
+  at simulated 125% and overlaying save controls at 150%; compact breakpoint
+  and dedicated non-overlaying save footer corrected. Fresh gate required.
 - Playbook migration: dedicated develop, standardized handoff, gate mapping,
   candidate manifest/checksum generation and rollback policy.
 - [Prior handoff and detailed history](docs/handoff-history/2026-11-29-pre-alignment.md).
