@@ -1,0 +1,54 @@
+# Local Voice Assistant
+**v0.1.1 · Engineering candidate · Windows-first · NOT production accepted**
+
+A privacy-first local desktop voice assistant built with Tauri 2, Rust, React 19, whisper-rs, cpal, Ollama, and an OpenAI-compatible local Chatterbox TTS endpoint.
+
+## Features
+- System-tray app with a floating, frameless orb; no main window on routine launch. First launch opens a guided setup checklist.
+- Push-to-talk: hold **Ctrl+Alt+Z**, release to transcribe. **Ctrl+Alt+X** dismisses and cancels the turn. On-screen hold-to-talk and text input are alternatives.
+- CPU-native Whisper STT, local Ollama chat/tool planning, sentence-based TTS streaming and an ordered cancellable audio queue.
+- Settings for model path, chat/embedding/vision models, local endpoints, voice, language, prompt and tool permissions.
+- Tool execution: time, knowledge search, clipboard, visible apps, primary-screen vision and HTTP(S) URL opening. Sensitive tools default off and request one-time approval. Browser access requires a separate opt-in.
+- Local SQLite knowledge management: text/file ingestion, vector search, source list/delete.
+- Memory is short-lived (last six completed text turns) and clears on restart or Clear conversation.
+- Loopback-only service endpoints, no network access from model code except configured local HTTP servers. Opening an approved external website is a separate opt-in.
+- Diagnostics, unit tests, local mock API integration, preview workflow tests, and Windows installer CI.
+
+## Preview
+
+The screenshots in [orb](docs/preview-orb.png) and [settings](docs/preview-settings.png) are the functional UI preview, not a live native AI session.
+
+## Windows setup (development)
+1. Install Node.js 24, Rust stable through rustup, Visual Studio C++ Build Tools ("Desktop development with C++"), CMake, and WebView2.
+2. Install Ollama, disable cloud features with the documented `OLLAMA_NO_CLOUD=1` user environment setting, and restart it. See https://docs.ollama.com/faq#how-do-i-disable-ollama-s-cloud-features. Run `powershell -File scripts/setup-models.ps1 -Embeddings` from this directory, or pull the models and download Whisper manually. `-Vision` adds the optional higher-memory vision model.
+3. In Settings → Setup, set the printed GGML model path and selected chat model. Save and check services to verify the file, Ollama model tags, and optional voice endpoint. Use a multilingual GGML model for non-English recognition, not an English-only checkpoint.
+4. Start an existing compatible Chatterbox server, or see [server/README.md](server/README.md). You can turn TTS off until the server is installed.
+5. `npm ci`; `npm run tauri -- dev`. The first launch opens Setup; reopen it any time through the tray Settings menu.
+6. `npm run tauri -- build --bundles nsis` creates an installer candidate. Windows packaging and device UAT are required before general use.
+
+Suggested initial settings for a Ryzen 7 5700G / 16 GB RAM / GTX 1050 Ti 4 GB:
+Whisper Base on CPU, Qwen3 1.7B first (4B if latency is acceptable), Chatterbox Nano CPU, short chat context (4096 tokens). The optional vision model is slower and may evict other models. This is a hardware recommendation, not a measured benchmark.
+
+## Engineering checks
+```sh
+npm ci
+npm test
+npm run build
+cargo test --locked --manifest-path core/Cargo.toml
+npx playwright install chromium
+npx playwright test
+cargo test --locked --manifest-path src-tauri/Cargo.toml
+node scripts/gate.mjs --browser --native
+```
+The web UI can be opened via `npm run dev` for design review; it is explicitly labeled preview and does not implement actual voice/AI flows. Native Windows, macOS and Linux permissions/recording/playback must be tested on their real platforms. macOS and Linux adapters are preliminary, with Linux screen capture unavailable in this candidate.
+
+## Limits
+- Full model weights, native installer and model services are not bundled in source.
+- Native OS interaction needs microphone permission, supported desktop session and documented local models. Shortcut registration logs a failure if it conflicts with another app.
+- The app has a fixed pair of hotkeys at present. Automatic model downloads, startup orchestration, automatic hardware benchmark, custom hotkey settings, PDF/DOCX ingestion, persistent conversation history and complete LDC session/archive integration are roadmap items.
+- Whisper recognition of Filipino/Cebuano and Chatterbox non-English TTS are model-dependent; Nano is English-only.
+- A model may misunderstand or hallucinate. Confirm sensitive actions, especially browsing. Do not add private data unless you trust the local services.
+- RAG sources are plaintext in the local SQLite database, not encrypted. The application does not record raw audio or write screen images to persistent user data.
+- Full desktop native validation, live AI and hardware acceptance are **PENDING**, even when mock tests pass.
+
+See [HANDOFF.md](HANDOFF.md), [v0.1.1 engineering evidence](docs/ENGINEERING-v0.1.1.md), [security and privacy](docs/SECURITY.md), and [manual UAT](docs/UAT.md).
