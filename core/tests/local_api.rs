@@ -270,3 +270,68 @@ async fn performance_profiles_bound_local_chat_requests() {
     cfg.performance_profile = "unknown".into();
     assert!(cfg.validate().is_err());
 }
+
+#[tokio::test]
+async fn pilot_backup_restore_rehearsal_preserves_original_and_knowledge() {
+    // Only a unique synthetic directory; never touch installed app data.
+    struct Fixture(PathBuf);
+    impl Drop for Fixture {
+        fn drop(&mut self) { let _ = std::fs::remove_dir_all(&self.0); }
+    }
+    let root = std::env::temp_dir().join(format!("voice-pilot-{}-{}",
+        std::process::id(), std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+    std::fs::create_dir(&root).unwrap();
+    let root = Fixture(root);
+    let original = root.0.join("original");
+    let archive = root.0.join("backup");
+    let restored = root.0.join("restored");
+    for dir in [&original, &archive, &restored] { std::fs::create_dir(dir).unwrap(); }
+    let config_path = original.join("config.json");
+    let db_path = original.join("knowledge.sqlite3");
+    let (url, server) = mock_embeddings('a', false, 3);
+    let mut cfg = Config::default();
+    cfg.ollama_url = url;
+    cfg.chat_model = "qwen3:1.7b".into();
+    voice_core::recovery::save(&config_path, &cfg).unwrap();
+    cfg.chat_model = "qwen3:4b".into();
+    voice_core::recovery::save(&config_path, &cfg).unwrap();
+    rag::ingest(&db_path, &client().unwrap(), &cfg, "Synthetic pilot notes",
+        "Synthetic evidence only.", None).await.unwrap();
+    server.join().unwrap();
+    let source = rag::sources(&db_path).unwrap().remove(0);
+
+    // All database connections are closed. The copy is isolated and
+    // byte-checked before use. Real stopped-device backup remains manual.
+    let names = ["config.json", "config.bak", "knowledge.sqlite3"];
+    let saved: Vec<_> = names.iter().map(|n| std::fs::read(original.join(n)).unwrap()).collect();
+    for (name, bytes) in names.iter().zip(&saved) {
+        std::fs::copy(original.join(name), archive.join(name)).unwrap();
+        std::fs::copy(archive.join(name), restored.join(name)).unwrap();
+        assert_eq!(&std::fs::read(restored.join(name)).unwrap(), bytes);
+    }
+    let restored_config = restored.join("config.json");
+    let restored_db = restored.join("knowledge.sqlite3");
+    assert_eq!(voice_core::recovery::load(&restored_config).unwrap().chat_model, "qwen3:4b");
+    std::fs::write(&restored_config, b"synthetic corrupt settings").unwrap();
+    let previous = voice_core::recovery::restore(&restored_config).unwrap();
+    assert_eq!(previous.chat_model, "qwen3:1.7b");
+    assert_eq!(std::fs::read(&restored_db).unwrap(), saved[2]);
+    {
+        let db = rusqlite::Connection::open(&restored_db).unwrap();
+        let integrity: String = db.query_row("PRAGMA integrity_check", [], |r| r.get(0)).unwrap();
+        assert_eq!(integrity, "ok");
+        let text: String = db.query_row("SELECT text FROM chunks WHERE source=?1",
+            ["Synthetic pilot notes"], |r| r.get(0)).unwrap();
+        assert_eq!(text, "Synthetic evidence only.");
+    }
+    let restored_source = rag::sources(&restored_db).unwrap().remove(0);
+    assert_eq!(restored_source.name, source.name);
+    assert_eq!(restored_source.chunks, source.chunks);
+    assert_eq!(restored_source.revision, source.revision);
+    assert_eq!(restored_source.model_digest, source.model_digest);
+    for (name, bytes) in names.iter().zip(&saved) {
+        assert_eq!(&std::fs::read(original.join(name)).unwrap(), bytes);
+        assert_eq!(&std::fs::read(archive.join(name)).unwrap(), bytes);
+    }
+}

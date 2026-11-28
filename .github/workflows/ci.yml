@@ -70,6 +70,30 @@ jobs:
         run: ./scripts/test-windows-installer.ps1
       - name: Bind Windows candidate to exact source and installer evidence
         run: node scripts/candidate-manifest.mjs
+      - name: Verify candidate independently and create blank manual UAT ledger
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $stage = Join-Path $env:RUNNER_TEMP ('voice-pilot-' + [guid]::NewGuid().ToString('N'))
+          New-Item -ItemType Directory -Path $stage | Out-Null
+          Copy-Item -LiteralPath 'evidence/windows-candidate-manifest.json','evidence/windows-candidate-manifest.sha256','evidence/windows-installer-smoke.json' -Destination $stage
+          $setup = @(Get-ChildItem -LiteralPath 'src-tauri/target/release/bundle/nsis' -Filter '*_x64-setup.exe' -File)
+          if ($setup.Count -ne 1) { throw 'Expected one installer.' }
+          Copy-Item -LiteralPath $setup[0].FullName -Destination $stage
+          $digest = (Get-FileHash -LiteralPath (Join-Path $stage 'windows-candidate-manifest.json') -Algorithm SHA256).Hash.ToLowerInvariant()
+          $flags = @('--directory',$stage,'--manifest-sha256',$digest,'--checkout-sha',$env:GITHUB_SHA,'--run-id',$env:GITHUB_RUN_ID)
+          node scripts/verify-candidate.mjs @flags
+          if ($LASTEXITCODE -ne 0) { throw 'Independent candidate verification failed.' }
+          node scripts/pilot-ledger.mjs init @flags --ledger evidence/windows-pilot-uat-template.json
+          if ($LASTEXITCODE -ne 0) { throw 'Pilot ledger initialization failed.' }
+          node scripts/pilot-ledger.mjs validate @flags --ledger evidence/windows-pilot-uat-template.json
+          if ($LASTEXITCODE -ne 0) { throw 'Pilot ledger validation failed.' }
+      - name: Upload blank manual UAT template (no acceptance)
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-pilot-uat-template
+          path: evidence/windows-pilot-uat-template.json
+          if-no-files-found: error
       - name: Upload Windows installer smoke evidence
         if: always()
         uses: actions/upload-artifact@v4

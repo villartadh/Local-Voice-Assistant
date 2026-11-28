@@ -38,6 +38,12 @@ is in windows-candidate-manifest.sha256; manifest smoke.sha256 verifies the
 exact smoke JSON bytes. Verify hashes **before** installing. A mismatch is a
 failed gate, not a warning to bypass.
 
+For v0.9 onward use [the pilot guide](PILOT.md) to reconstruct the candidate
+manifest from bytes with independently pinned digest, checkout and run ID;
+init or validate the local 37-scenario ledger. The hosted same-version reinstall
+and isolated synthetic backup rehearsal are not cross-version upgrade or
+rollback on real hardware. Never upload a filled ledger or private test data.
+
 ## Promotion checklist (all required)
 - [ ] Final integrated SHA and exact installer pass G0–G6; confirm current run.
 - [ ] Package filename, bytes, SHA-256, source SHA/tree, PR/run and expiry recorded.
