@@ -1,4 +1,4 @@
-# Local Development Companion — v0.7.0
+# Local Development Companion — v0.8.0
 This Windows-first adapter follows the shared LDC distinction between engineering gates and manual UAT. Develop is the active integration branch. Main is a frozen historical checkpoint, not an accepted baseline.
 
 ## Runtime (Settings → Diagnostics)
@@ -15,3 +15,5 @@ node scripts/gate.mjs --profile full
 node scripts/verify-gate.mjs evidence/gate-SESSION
 ```
 Each invocation has a new evidence directory. The manifest declares version, git commit/dirty flag, profile, duration, status, log checksums and manual_uat=PENDING. Verification proves only evidence integrity, not authentic provenance or acceptance. See [G0–G7 gate contract](GATES.md) and [release/recovery policy](RELEASE.md). Hosted Windows CI additionally binds installer and smoke report SHA-256, source head/base/checkout tree, and run/attempt in a verified candidate manifest. Raw test logs remain local unless reviewed and deliberately shared. Performance tab now exposes payload-free stage timings and profiles; support exports include the latest eight latency samples. Audio-ready, actual UI-reported playback start, emitted-queue drain and backend completion are distinct. Real Ryzen/GTX hardware UAT and RAM/VRAM benchmarking remain pending.
+
+Browser CI stores synthetic orb and Settings screenshots at simulated 100/125/150% density as a finite-retention preview artifact. Native monitor positioning, OS DPI and assistive-technology UAT are still pending; no real user data is captured by this CI fixture.

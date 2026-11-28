@@ -60,9 +60,9 @@ function previewRespond(text:string){
    previewEvent('tool','search_knowledge');previewEvent('knowledge_refs',[{source:'Demo shop notes',chunk:1,score:0.92}]);previewEvent('tool_result',{name:'search_knowledge',status:'completed'});
    previewEvent('token','Simulated answer from demo shop notes. No document or AI service was accessed.');previewEvent('done',null);return;
  }
- if(demo==='clipboard' ||demo==='url'||demo==='expired'){
-   const tool=demo==='url'?'open_url':'read_clipboard';
-   const description=demo==='url'?'Preview only — open website? Exact destination: https://example.org/':'Preview only — read clipboard text into the local model?';
+ if(demo==='clipboard' ||demo==='url'||demo==='long-url'||demo==='expired'){
+   const tool=demo==='url'||demo==='long-url'?'open_url':'read_clipboard';
+   const description=tool==='open_url'?'Preview only — open website? Exact destination: https://example.org/'+(demo==='long-url'?'example-segment/'.repeat(32):''):'Preview only — read clipboard text into the local model?';
    pendingApproval={turn:id,nonce:++previewNonce,tool};
    previewEvent('tool',tool);previewEvent('approval',{nonce:previewNonce,tool,description});
    timer=setTimeout(()=>settlePreviewApproval(false,true),demo==='expired'?800:60000);

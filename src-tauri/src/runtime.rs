@@ -11,7 +11,7 @@ use std::{
 };
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::TrayIconBuilder;
-use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, State, WindowEvent};
+use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, State, WindowEvent};
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 use tokio::sync::{mpsc, oneshot, watch, Semaphore};
 use voice_core::{Config, Message, ToolIntent};
@@ -142,25 +142,54 @@ fn status(app: &AppHandle, id: u64, state: &str) {
     send(app, id, "state", json!(state));
 }
 fn show_orb(app: &AppHandle) {
+    use voice_core::window_layout::{orb_bounds, Bounds};
     if let Some(w) = app.get_webview_window("main") {
-        if let Ok(Some(monitor)) = w.current_monitor() {
-            let screen = monitor.size();
-            let origin = monitor.position();
-            let factor = monitor.scale_factor();
-            if let Ok(window) = w.outer_size() {
-                let margin = (24.0 * factor) as i32;
-                let bottom = (64.0 * factor) as i32;
-                let _ = w.set_position(PhysicalPosition::new(
-                    origin.x + screen.width.saturating_sub(window.width) as i32 - margin,
-                    origin.y + screen.height.saturating_sub(window.height) as i32 - bottom,
-                ));
+        // Keep an already-visible conversation on its current monitor. A hidden
+        // orb opens on the pointer's monitor; fall back when OS lookup fails.
+        let visible = w.is_visible().unwrap_or(false);
+        let pointer_monitor = if visible { None } else {
+            app.cursor_position().ok().and_then(|p| w.monitor_from_point(p.x, p.y).ok().flatten())
+        };
+        if let Some(monitor) = pointer_monitor.or_else(|| w.current_monitor().ok().flatten()).or_else(|| w.primary_monitor().ok().flatten()) {
+            let area = monitor.work_area();
+            let work = Bounds { x: area.position.x, y: area.position.y, width: area.size.width, height: area.size.height };
+            if let Some(b) = orb_bounds(work, monitor.scale_factor()) {
+                // Move first so a cross-monitor DPI change is applied before
+                // requesting the target monitor's physical client dimensions.
+                let position = PhysicalPosition::new(b.x, b.y);
+                let size = PhysicalSize::new(b.width, b.height);
+                let move_needed = w.outer_position().ok() != Some(position);
+                let resize_needed = w.inner_size().ok() != Some(size);
+                if move_needed { let _ = w.set_position(position); }
+                if resize_needed { let _ = w.set_size(size); }
+                if move_needed || resize_needed { let _ = w.set_position(position); }
             }
         }
         let _ = w.show();
     }
 }
 fn show_settings(app: &AppHandle) {
+    use voice_core::window_layout::{fit_bounds, Bounds};
     if let Some(w) = app.get_webview_window("settings") {
+        if !w.is_maximized().unwrap_or(false) && !w.is_fullscreen().unwrap_or(false) {
+            let monitor = w.current_monitor().ok().flatten().or_else(|| w.primary_monitor().ok().flatten());
+            if let (Some(monitor), Ok(pos), Ok(outer), Ok(inner)) = (monitor, w.outer_position(), w.outer_size(), w.inner_size()) {
+                let area = monitor.work_area();
+                let work = Bounds { x: area.position.x, y: area.position.y, width: area.size.width, height: area.size.height };
+                let requested = Bounds { x: pos.x, y: pos.y, width: outer.width, height: outer.height };
+                if let Some(b) = fit_bounds(work, requested) {
+                    if b.width != requested.width || b.height != requested.height {
+                        // set_size uses client dimensions; account for the native frame.
+                        let width = b.width.saturating_sub(outer.width.saturating_sub(inner.width)).max(1);
+                        let height = b.height.saturating_sub(outer.height.saturating_sub(inner.height)).max(1);
+                        let _ = w.set_size(PhysicalSize::new(width, height));
+                    }
+                    if b.x != requested.x || b.y != requested.y {
+                        let _ = w.set_position(PhysicalPosition::new(b.x, b.y));
+                    }
+                }
+            }
+        }
         let _ = w.show();
         let _ = w.set_focus();
     }

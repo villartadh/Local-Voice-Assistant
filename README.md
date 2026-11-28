@@ -1,5 +1,5 @@
 # Local Voice Assistant
-**v0.7.0 · Engineering candidate · Windows 11 x64 priority · NOT production accepted**
+**v0.8.0 · Engineering candidate · Windows 11 x64 priority · NOT production accepted**
 
 A privacy-first local desktop voice assistant built with Tauri 2, Rust, React 19, whisper-rs, cpal, Ollama, and an OpenAI-compatible local Chatterbox TTS endpoint.
 
@@ -77,8 +77,24 @@ Settings → Voice & hotkeys can refresh and choose a system-default or uniquely
 ## Desktop tools and approvals (v0.4.0)
 Only six known intents can be executed; argument objects are validated before permission prompts. Clipboard, visible applications, primary-display capture and browser opening require one-time approval, expire after 60 seconds, and are limited to four prompts per turn. Declined or expired tools cannot re-prompt in the same turn. The exact canonical HTTP(S) URL and requested screen analysis are shown. A saved permission change or cancellation is checked before and during local subprocesses; cancelled/failed output is discarded. The latest tool outcome is displayed independently of model-generated wording. Windows commands use the fixed OS PowerShell executable, bounded output and 12-second text / 20-second screenshot deadlines. Screen analysis scales locally to at most 1600 pixels on either side; screenshots stay in memory and go only to the configured local vision model. No unrestricted shell, arbitrary application launch, background screen tracking or new desktop permissions are introduced. Browser launch cannot be undone after the OS accepts it. Physical clipboard, display scaling, browser and vision UAT are still required.
 
+## Windows UI refinement (v0.8.0)
+The orb fits the monitor's physical working area, with a DPI-scaled edge
+margin and pointer-monitor selection when opening; already-visible conversations
+stay on their monitor. Settings is resizable and re-fits on open if off-screen.
+Compact Settings navigation reflows, long permission descriptions scroll
+separately from the decision buttons, Deny gets initial focus and Escape denies,
+and keyboard skip links, high contrast and reduced motion are supported.
+Browser tests simulate 100/125/150% density and compact viewports; portable
+geometry tests cover taskbar offsets and negative monitor origins. This
+does not prove actual native Windows 11 scaling or screen-reader acceptance.
+
 ## Windows installer candidate
-The historical [v0.6.0 run](https://github.com/villartadh/Local-Voice-Assistant/actions/runs/46149845705) and [v0.7.0 run](https://github.com/villartadh/Local-Voice-Assistant/actions/runs/46150718010) passed all five CI jobs; v0.6.0 is integrated into `develop`. The playbook-aligned v0.7.0 candidate requires fresh CI on its new head before integration. Installers are unsigned and require local models; automated runner checks are not Windows 11 hardware acceptance. See the [checkpoint](docs/checkpoints/2026-11-29-v0.6-v0.7.md) for historical artifact identities, and verify the exact candidate installer and evidence before use. No accepted baseline or release exists.
+The [corrected v0.7.0 run](https://github.com/villartadh/Local-Voice-Assistant/actions/runs/46188310757)
+passed all five CI jobs and its installer, smoke and manifest were downloaded
+and verified; PR #8 merged into develop. See the [integration checkpoint](docs/checkpoints/2026-11-29-v0.7-integrated.md).
+The v0.8 candidate requires its own full CI and checksum verification.
+Installers are unsigned and require local models; hosted checks are not
+Windows 11 hardware acceptance. No accepted baseline or release exists.
 
 ## Development continuity
 Use `develop` for verified development PRs; the historical `main` is frozen pending an owner-approved release. See [AGENTS.md](AGENTS.md), the [handoff](HANDOFF.md), [G0–G7 gates](docs/GATES.md), and [release/recovery policy](docs/RELEASE.md).
