@@ -1,5 +1,5 @@
 # Local Voice Assistant
-**v0.3.0 · Engineering candidate · Windows 11 x64 priority · NOT production accepted**
+**v0.4.0 · Engineering candidate · Windows 11 x64 priority · NOT production accepted**
 
 A privacy-first local desktop voice assistant built with Tauri 2, Rust, React 19, whisper-rs, cpal, Ollama, and an OpenAI-compatible local Chatterbox TTS endpoint.
 
@@ -48,8 +48,11 @@ The built application offers a Windows PowerShell console from Settings → Setu
 ## Voice reliability (v0.3.0)
 Settings → Voice & hotkeys can refresh and choose a system-default or uniquely named microphone without recording. Named devices that disappear or have ambiguous names fail closed, rather than switching to a different microphone. The app checks the Whisper file before capture, signals the real stream-ready state, bounds device-open waiting to ten seconds and discards recordings after 60 seconds without a release. Pointer cancellation, focus loss during on-screen hold, failed streams and cancelled turns do not submit partial audio. Only the matching input origin can finish a capture; repeated releases are ignored. Capture PCM is downmixed in the callback; at most one capture worker and one blocking Whisper inference can run in this process. Cancel suppresses stale turn results immediately, but an already-running blocking Whisper inference may continue until it returns. If Windows loses a global release event, the safety timeout discards the recording; release the shortcut (or press/release once) before trying again. On-screen recording and text remain available. Shortcut registration status is shown rather than assumed.
 
+## Desktop tools and approvals (v0.4.0)
+Only six known intents can be executed; argument objects are validated before permission prompts. Clipboard, visible applications, primary-display capture and browser opening require one-time approval, expire after 60 seconds, and are limited to four prompts per turn. Declined or expired tools cannot re-prompt in the same turn. The exact canonical HTTP(S) URL and requested screen analysis are shown. A saved permission change or cancellation is checked before and during local subprocesses; cancelled/failed output is discarded. The latest tool outcome is displayed independently of model-generated wording. Windows commands use the fixed OS PowerShell executable, bounded output and 12-second text / 20-second screenshot deadlines. Screen analysis scales locally to at most 1600 pixels on either side; screenshots stay in memory and go only to the configured local vision model. No unrestricted shell, arbitrary application launch, background screen tracking or new desktop permissions are introduced. Browser launch cannot be undone after the OS accepts it. Physical clipboard, display scaling, browser and vision UAT are still required.
+
 ## Windows installer candidate
-GitHub Actions run [46139066502](https://github.com/villartadh/Local-Voice-Assistant/actions/runs/46139066502) produced the v0.2.0 NSIS installer, passed all five CI jobs, and merged via PR #3. The v0.3.0 candidate needs a fresh engineering gate. Installers are unsigned and require local models; automated runner checks are not Windows 11 hardware acceptance. Download the build artifact, extract the setup executable, install it and follow Settings → Setup.
+GitHub Actions run [46140933727](https://github.com/villartadh/Local-Voice-Assistant/actions/runs/46140933727) produced the v0.3.0 NSIS installer, passed all five CI jobs, and merged via PR #4. The v0.4.0 candidate needs a fresh engineering gate. Installers are unsigned and require local models; automated runner checks are not Windows 11 hardware acceptance. Download the build artifact, extract the setup executable, install it and follow Settings → Setup.
 
 ## Limits
 - Full model weights, native installer and model services are not bundled in source.

@@ -9,10 +9,30 @@ let id=0;
 let emit:(event:VoiceEvent)=>void=()=>{};
 let timer:ReturnType<typeof setTimeout>|undefined;
 let recording=false;
+let previewNonce=0;
+let pendingApproval:{turn:number;nonce:number;tool:string}|null=null;
 const previewEvent=(kind:string,data:unknown)=>emit({turn:id,kind,data});
-function reset(){if(timer)clearTimeout(timer);recording=false;id++;previewEvent('reset',null)}
+function reset(){if(timer)clearTimeout(timer);recording=false;pendingApproval=null;id++;previewEvent('reset',null)}
+function settlePreviewApproval(allow:boolean,expired=false){
+ const pending=pendingApproval;if(!pending)return;
+ if(timer)clearTimeout(timer);
+ pendingApproval=null;
+ previewEvent('approval_closed',pending.nonce);
+ previewEvent('tool_result',{name:pending.tool,status:allow?'completed':'not_completed'});
+ previewEvent('token',allow?'Simulated action approved. No real desktop data was accessed.':expired?'Simulated approval expired. No real desktop data was accessed.':'Simulated action declined. No real desktop data was accessed.');
+ previewEvent('done',null);
+}
 function previewRespond(text:string){
  reset();previewEvent('user',text);previewEvent('state','thinking');
+ const demo=new URLSearchParams(window.location.search).get('demoTool');
+ if(demo==='clipboard'||demo==='url'||demo==='expired'){
+   const tool=demo==='url'?'open_url':'read_clipboard';
+   const description=demo==='url'?'Preview only — open website? Exact destination: https://example.org/':'Preview only — read clipboard text into the local model?';
+   pendingApproval={turn:id,nonce:++previewNonce,tool};
+   previewEvent('tool',tool);previewEvent('approval',{nonce:previewNonce,tool,description});
+   timer=setTimeout(()=>settlePreviewApproval(false,true),demo==='expired'?800:60000);
+   return;
+ }
  timer=setTimeout(()=>{previewEvent('token','This is a user interface preview. The installed desktop application uses your local AI models.');previewEvent('done',null)},500);
 }
 export async function command<T=void>(name:string,args:Record<string,unknown>={}):Promise<T>{
@@ -42,7 +62,7 @@ export async function command<T=void>(name:string,args:Record<string,unknown>={}
  case 'list_sources':value=[...sources];break;
  case 'ingest_source':sources=sources.filter(s=>s.name!==args.name);sources.push({name:String(args.name),chunks:Math.ceil(String(args.text).length/512),model:config.embedding_model});value=sources.at(-1)?.chunks;break;
  case 'delete_source':sources=sources.filter(s=>s.name!==args.name);value=1;break;
- case 'approve':break;
+ case 'approve':if(!pendingApproval||args.turn!==pendingApproval.turn||args.nonce!==pendingApproval.nonce)throw new Error('Approval request is no longer active');settlePreviewApproval(args.allow===true);break;
  default:throw new Error('Unknown command');
  }
  return value as T;

@@ -5,3 +5,5 @@
 .detected-path { overflow-wrap:anywhere; font-family:monospace; font-size:12px; color:inherit; }
 
 .starting .orb{box-shadow:0 0 24px #e7b45a70,inset 0 0 18px #e7b45a40}.starting .orbit{border-color:#e7b45a77}.starting .phase-label{color:#f8c46c}
+
+.approval p{white-space:pre-wrap;overflow-wrap:anywhere}.approval .actions{margin-top:8px}
