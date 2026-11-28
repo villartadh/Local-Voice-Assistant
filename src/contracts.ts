@@ -4,6 +4,13 @@ export type Config = {
 }
 export type KnowledgeSource={name:string;chunks:number;model:string};
 export type Diagnostics={whisper_file_exists:boolean;ollama_reachable:boolean;available_models:string[];tts_health_endpoint_ok:boolean;version:string;platform:string;strict_loopback:boolean};
+export type LocalSetup={health:Diagnostics;managed_whisper_path:string|null};
+export function selectableLocalModels(models:string[]):string[] {
+ return [...new Set(models.filter(name=>{
+  const value=name.trim().toLowerCase();
+  return value && !value.includes('://') && !value.endsWith(':cloud') && !value.endsWith('-cloud') && !/\s/.test(value);
+ }))].sort();
+}
 export type VoiceEvent={turn:number;kind:string;data:unknown};
 export type Approval={nonce:number;tool:string;description:string};
 export const defaultConfig:Config={

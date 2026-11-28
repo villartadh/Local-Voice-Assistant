@@ -26,7 +26,15 @@ export async function command<T=void>(name:string,args:Record<string,unknown>={}
  case 'send_text':previewRespond(String(args.text));break;
  case 'cancel_turn':case 'dismiss':case 'clear_history':reset();break;
  case 'settings':window.location.search='?settings=1';break;
- case 'diagnostics':value={whisper_file_exists:false,ollama_reachable:false,available_models:[],tts_health_endpoint_ok:false,version:packageInfo.version,platform:'UI preview',strict_loopback:true};break;
+ case 'diagnostics':case 'scan_local_setup':{
+ const demo=new URLSearchParams(window.location.search).has('demoModels');
+ const draft=name==='scan_local_setup'?args.config as Config:config;
+ const path='C:/Users/Demo/AppData/Local/LocalVoiceAssistant/models/ggml-base.bin';
+ const health={whisper_file_exists:demo&&draft.whisper_model===path,ollama_reachable:demo,available_models:demo?['qwen3:1.7b','qwen3:4b','nomic-embed-text:latest','example:cloud']:[],tts_health_endpoint_ok:false,version:packageInfo.version,platform:'UI preview',strict_loopback:true};
+ value=name==='scan_local_setup'?{health,managed_whisper_path:demo?path:null}:health;
+ break;
+ }
+ case 'launch_windows_model_setup':throw new Error('Model downloads are unavailable in UI preview.');
  case 'list_sources':value=[...sources];break;
  case 'ingest_source':sources=sources.filter(s=>s.name!==args.name);sources.push({name:String(args.name),chunks:Math.ceil(String(args.text).length/512),model:config.embedding_model});value=sources.at(-1)?.chunks;break;
  case 'delete_source':sources=sources.filter(s=>s.name!==args.name);value=1;break;

@@ -60,3 +60,35 @@ test('first-run setup guides local configuration and reports missing services wi
  await expect(page.getByLabel('Chat model')).toHaveValue('qwen3:1.7b');
  await expect(page.getByLabel('Enable spoken responses')).not.toBeChecked();
 });
+
+test('scan detects simulated models without saving; selection is explicit and cloud models omitted',async({page})=>{
+ await page.goto('/?settings=1&setup=1&demoModels=1');
+ await expect(page.getByRole('heading',{name:'Setup',exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'Scan local models'}).click();
+ await expect(page.getByText('Simulated preview scan.',{exact:false})).toBeVisible();
+ await expect(page.getByLabel('Whisper model path')).toHaveValue('');
+ await expect(page.getByLabel('Chat model')).toHaveValue('qwen3:4b');
+ await expect(page.locator('select option[value="example:cloud"]')).toHaveCount(0);
+ await expect(page.getByRole('button',{name:'Open Windows model setup'})).toHaveCount(0);
+ await page.getByRole('button',{name:'Use detected Whisper file'}).click();
+ await expect(page.getByLabel('Whisper model path')).toHaveValue(/ggml-base.bin$/);
+ await page.getByLabel('Choose an installed model').selectOption('qwen3:1.7b');
+ await expect(page.getByLabel('Chat model')).toHaveValue('qwen3:1.7b');
+ await page.getByRole('button',{name:'Save and check services'}).click();
+ await expect(page.getByText('Local text chat appears ready.',{exact:false})).toBeVisible();
+ await expect(page.getByText('Whisper file found.',{exact:false})).toBeVisible();
+ await page.getByRole('button',{name:'Config',exact:true}).click();
+ await expect(page.getByLabel('Chat model')).toHaveValue('qwen3:1.7b');
+});
+
+test('scan uses draft settings without persisting them',async({page})=>{
+ await page.goto('/?settings=1&setup=1&demoModels=1');
+ await expect(page.getByRole('heading',{name:'Setup',exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'Scan local models'}).click();
+ await page.getByRole('button',{name:'Use detected Whisper file'}).click();
+ await page.getByRole('button',{name:'Scan local models'}).click();
+ await expect(page.getByText('Whisper file found.',{exact:false})).toBeVisible();
+ await page.getByRole('button',{name:'Diagnostics',exact:true}).click();
+ await page.getByRole('button',{name:'Check services'}).click();
+ await expect(page.locator('.diagnostic-list .toggle-row').filter({hasText:'Whisper model file'})).toContainText('Not confirmed');
+});

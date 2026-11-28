@@ -81,6 +81,38 @@ try {
     }
     $report.engineering.version = 'PASS'
 
+    # Verify the packaged provisioning script is byte-identical to reviewed source.
+    $setupScript = Join-Path $installRoot 'setup-models.ps1'
+    if (-not (Test-Path -LiteralPath $setupScript -PathType Leaf)) { throw 'Packaged model setup script is missing.' }
+    if ((Get-FileHash -LiteralPath $setupScript).Hash -ne (Get-FileHash -LiteralPath 'scripts/setup-models.ps1').Hash) {
+        throw 'Packaged model setup script is not identical to source.'
+    }
+    $report.engineering.provisioning_resource = 'PASS'
+    # Offline check-only mode must neither create files nor download. Use an
+    # isolated fixture, temporarily redirecting the environment only in this process.
+    $oldLocalAppData = $env:LOCALAPPDATA
+    $fixture = Join-Path $env:RUNNER_TEMP ('voice-provisioning-' + [guid]::NewGuid().ToString('N'))
+    try {
+        $env:LOCALAPPDATA = $fixture
+        $probe = & $setupScript -CheckOnly | ConvertFrom-Json
+        if ($probe.downloads_performed -or $probe.whisper_checksum_valid -or (Test-Path -LiteralPath $fixture)) {
+            throw 'Check-only mode created state or reported an absent model as valid.'
+        }
+        $modelDirectory = Join-Path $fixture 'LocalVoiceAssistant\models'
+        New-Item -ItemType Directory -Path $modelDirectory -Force | Out-Null
+        $fakeModel = Join-Path $modelDirectory 'ggml-base.bin'
+        Set-Content -LiteralPath $fakeModel -Value 'invalid model fixture'
+        $before = (Get-FileHash -LiteralPath $fakeModel).Hash
+        $probe = & $setupScript -CheckOnly | ConvertFrom-Json
+        if ($probe.whisper_checksum_valid -or $probe.downloads_performed -or (Get-FileHash -LiteralPath $fakeModel).Hash -ne $before) {
+            throw 'Check-only mode accepted or changed an invalid model.'
+        }
+        $report.engineering.provisioning_offline_probe = 'PASS'
+    } finally {
+        $env:LOCALAPPDATA = $oldLocalAppData
+        if (Test-Path -LiteralPath $fixture) { Remove-Item -LiteralPath $fixture -Recurse -Force }
+    }
+
     # Native startup with the actual installed executable, no AI models or microphone.
     $app = Start-Process -FilePath $binary -WorkingDirectory $installRoot -PassThru
     $deadline = [DateTime]::UtcNow.AddSeconds(60)
