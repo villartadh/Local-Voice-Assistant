@@ -65,6 +65,9 @@ impl Config {
             bail!("Chat and embedding models are required");
         }
         for model in [&self.chat_model, &self.embedding_model, &self.vision_model] {
+            if model.len() > 512 || model.chars().any(|c| c.is_whitespace() || c.is_control()) {
+                bail!("Model names cannot contain whitespace or control characters");
+            }
             let model = model.to_ascii_lowercase();
             if model.ends_with(":cloud") || model.ends_with("-cloud") || model.contains("://") {
                 bail!("Cloud model identifiers are not allowed; install a local model");
@@ -421,26 +424,77 @@ pub fn validate_wav(bytes: &[u8]) -> Result<()> {
     }
     Ok(())
 }
+pub const MAX_EMBED_DIMENSIONS: usize = 4096;
+pub fn valid_embedding(vector: &[f32]) -> bool {
+    !vector.is_empty() && vector.len() <= MAX_EMBED_DIMENSIONS
+        && vector.iter().all(|x| x.is_finite())
+        && vector.iter().any(|x| *x != 0.0)
+}
+async fn bounded_json(response: reqwest::Response, limit: usize) -> Result<Value> {
+    let response = response.error_for_status()?;
+    if response.content_length().is_some_and(|n| n > limit as u64) {
+        bail!("Local service response exceeds size limit");
+    }
+    let mut stream = response.bytes_stream();
+    let mut bytes = Vec::new();
+    while let Some(part) = stream.next().await {
+        let part = part?;
+        if part.len() > limit.saturating_sub(bytes.len()) {
+            bail!("Local service response exceeds size limit");
+        }
+        bytes.extend_from_slice(&part);
+    }
+    Ok(serde_json::from_slice(&bytes)?)
+}
+pub fn normalize_model_tag(name: &str) -> String {
+    let name = name.trim();
+    if !name.rsplit('/').next().unwrap_or_default().contains(':') {
+        format!("{name}:latest")
+    } else { name.to_owned() }
+}
+// Ollama's local model list identifies exact installed weight revisions.
+// Never infer compatibility from a matching model name or dimension alone.
+pub async fn embedding_digest(http: &Client, cfg: &Config) -> Result<String> {
+    cfg.validate()?;
+    let response = http.get(format!("{}/api/tags", local_endpoint(&cfg.ollama_url)?))
+        .timeout(Duration::from_secs(10)).send().await?;
+    let v = bounded_json(response, 1024 * 1024).await?;
+    let wanted = normalize_model_tag(&cfg.embedding_model);
+    let mut found = None;
+    for model in v.get("models").and_then(Value::as_array).context("Missing local model inventory")? {
+        let name = model.get("name").or_else(|| model.get("model")).and_then(Value::as_str).unwrap_or_default();
+        if normalize_model_tag(name) != wanted { continue; }
+        let digest = model.get("digest").and_then(Value::as_str).context("Embedding model digest unavailable")?;
+        let digest = digest.strip_prefix("sha256:").unwrap_or(digest).to_ascii_lowercase();
+        if digest.len() != 64 || !digest.bytes().all(|b| b.is_ascii_hexdigit()) {
+            bail!("Invalid local embedding model fingerprint");
+        }
+        if found.as_ref().is_some_and(|old| old != &digest) {
+            bail!("Conflicting embedding model fingerprints");
+        }
+        found = Some(digest);
+    }
+    found.context("Install the exact configured embedding model in Ollama before indexing or searching")
+}
 pub async fn embed(http: &Client, cfg: &Config, texts: &[String]) -> Result<Vec<Vec<f32>>> {
-    let v: Value = http
+    if texts.is_empty() || texts.len() > 24 || texts.iter().any(|t| t.trim().is_empty() || t.len() > 8000) {
+        bail!("Invalid embedding input batch");
+    }
+    cfg.validate()?;
+    let response = http
         .post(format!("{}/api/embed", local_endpoint(&cfg.ollama_url)?))
         .json(&json!({"model":cfg.embedding_model,"input":texts,"keep_alive":"0"}))
-        .send()
-        .await?
-        .error_for_status()?
-        .json()
-        .await?;
-    let embeddings: Vec<Vec<f32>> = serde_json::from_value(
-        v.get("embeddings")
-            .cloned()
-            .ok_or_else(|| anyhow!("No embeddings returned"))?,
-    )?;
-    if embeddings.len() != texts.len()
-        || embeddings
-            .iter()
-            .any(|e| e.is_empty() || e.iter().any(|x| !x.is_finite()))
-    {
-        bail!("Invalid embeddings response");
+        .send().await?;
+    let v = bounded_json(response, 8 * 1024 * 1024).await?;
+    if let Some(model) = v.get("model").and_then(Value::as_str) {
+        if normalize_model_tag(model) != normalize_model_tag(&cfg.embedding_model) {
+            bail!("Embedding response model differs from the configured model");
+        }
+    }
+    let embeddings: Vec<Vec<f32>> = serde_json::from_value(v.get("embeddings").cloned().context("No embeddings returned")?)?;
+    let dimensions = embeddings.first().map(Vec::len).unwrap_or_default();
+    if embeddings.len() != texts.len() || embeddings.iter().any(|e| !valid_embedding(e) || e.len() != dimensions) {
+        bail!("Invalid or inconsistent embeddings response");
     }
     Ok(embeddings)
 }

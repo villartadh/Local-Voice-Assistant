@@ -69,3 +69,19 @@ test('approval close must match nonce and outcomes never cross turns',()=>{
  assert.equal(applyEvent(fresh,{turn:7,kind:'tool_result',data:{name:'open_url',status:'completed'}}),fresh);
  assert.equal(fresh.toolOutcome,null);
 });
+
+test('knowledge references deduplicate and never cross turns',()=>{
+ let state=emptyTurn(9);
+ const ref={source:'Notes',chunk:1,score:0.8};
+ state=applyEvent(state,{turn:9,kind:'knowledge_refs',data:[ref,ref]});
+ assert.deepEqual(state.knowledgeRefs,[ref]);
+ assert.equal(applyEvent(state,{turn:8,kind:'knowledge_refs',data:[{source:'Old',chunk:1,score:1}]}),state);
+ assert.deepEqual(applyEvent(state,{turn:10,kind:'reset',data:null}).knowledgeRefs,[]);
+});
+test('knowledge compatibility identifies legacy and changed models without asserting live digest',async()=>{
+ const {knowledgeCompatibility}=await import('../src/contracts.ts');
+ const source={name:'Notes',chunks:1,model:'nomic-embed-text:latest',revision:1,model_digest:'a'.repeat(64),dimensions:768,indexed_bytes:10};
+ assert.match(knowledgeCompatibility({...source,model_digest:''},'nomic-embed-text'),/Legacy/);
+ assert.match(knowledgeCompatibility(source,'different-model'),/Different model/);
+ assert.match(knowledgeCompatibility(source,'nomic-embed-text'),/checked during search/);
+});

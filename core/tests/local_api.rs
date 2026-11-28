@@ -143,42 +143,112 @@ impl Drop for TestDb {
         let _ = std::fs::remove_file(&self.0);
     }
 }
+fn test_db() -> TestDb {
+    TestDb(std::env::temp_dir().join(format!("voice-rag-{}-{}.sqlite",
+        std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos())))
+}
+fn mock_embeddings(digest: char, invalid: bool, count: usize) -> (String, thread::JoinHandle<()>) {
+    fake_http(move |path, body| {
+        let result = match path {
+            "/api/tags" => json!({"models":[{"name":"nomic-embed-text:latest","digest":digest.to_string().repeat(64)}]}),
+            "/api/embed" => {
+                let n = body["input"].as_array().unwrap().len();
+                let vector = if invalid { vec![0.0,0.0] } else { vec![1.0,0.0] };
+                json!({"model":"nomic-embed-text:latest","embeddings":vec![vector;n]})
+            }
+            _ => panic!("Unexpected endpoint: {path}"),
+        };
+        (200, "application/json", serde_json::to_vec(&result).unwrap())
+    }, count)
+}
 #[tokio::test]
 async fn rag_ingest_search_delete() {
-    let (url, join) = fake_http(
-        |path, body| {
-            assert_eq!(path, "/api/embed");
-            let count = body["input"].as_array().unwrap().len();
-            (
-                200,
-                "application/json",
-                serde_json::to_vec(&json!({"embeddings":vec![vec![1.0,0.0];count]})).unwrap(),
-            )
-        },
-        2,
-    );
-    let db = TestDb(std::env::temp_dir().join(format!(
-            "voice-rag-{}-{}.sqlite",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
-        )));
+    let (url, join) = mock_embeddings('a', false, 6);
+    let db = test_db();
     let mut cfg = Config::default();
     cfg.ollama_url = url;
     let http = client().unwrap();
-    assert_eq!(
-        rag::ingest(&db.0, &http, &cfg, "Print notes", "Paper is five pesos.")
-            .await
-            .unwrap(),
-        1
-    );
-    assert_eq!(rag::sources(&db.0).unwrap().len(), 1);
-    let hits = rag::search(&db.0, &http, &cfg, "Paper").await.unwrap();
-    assert_eq!(hits.len(), 1);
-    assert_eq!(hits[0].source, "Print notes");
-    assert_eq!(rag::delete(&db.0, "Print notes").unwrap(), 1);
+    assert_eq!(rag::ingest(&db.0, &http, &cfg, "Print notes", "Paper is five pesos.", None).await.unwrap(), 1);
+    let source = rag::sources(&db.0).unwrap().remove(0);
+    assert_eq!(source.dimensions, 2);
+    assert_eq!(source.model_digest, "a".repeat(64));
+    assert!(rag::ingest(&db.0, &http, &cfg, "Print notes", "No overwrite", None).await.is_err());
+    // Aliases match even though the rollback-compatible store uses raw model name.
+    cfg.embedding_model = "nomic-embed-text:latest".into();
+    let report = rag::search(&db.0, &http, &cfg, "Paper").await.unwrap();
+    assert_eq!(report.hits.len(), 1);
+    assert_eq!(report.hits[0].source, "Print notes");
+    assert_eq!(report.hits[0].chunk, 1);
+    assert_eq!(report.skipped_sources, 0);
+    assert_eq!(rag::delete(&db.0, "Print notes", source.revision).unwrap(), 1);
     assert!(rag::sources(&db.0).unwrap().is_empty());
+    // Empty search will not call Ollama.
+    assert!(rag::search(&db.0, &http, &cfg, "Paper").await.unwrap().hits.is_empty());
     join.join().unwrap();
+}
+#[tokio::test]
+async fn rag_legacy_reindex_and_changed_digest_are_safe() {
+    let db = test_db();
+    {
+        let conn = rusqlite::Connection::open(&db.0).unwrap();
+        conn.execute_batch("CREATE TABLE chunks(source TEXT NOT NULL,ordinal INTEGER NOT NULL,model TEXT NOT NULL,text TEXT NOT NULL,embedding TEXT NOT NULL,PRIMARY KEY(source,ordinal)); INSERT INTO chunks VALUES('Legacy',0,'nomic-embed-text','Original notes','[1.0,0.0]');").unwrap();
+    }
+    let mut cfg = Config::default();
+    let http = client().unwrap();
+    let (url, join) = mock_embeddings('a', false, 9);
+    cfg.ollama_url = url;
+    let old = rag::sources(&db.0).unwrap().remove(0);
+    assert!(old.model_digest.is_empty());
+    let report = rag::search(&db.0, &http, &cfg, "Notes").await.unwrap();
+    assert_eq!(report.skipped_sources, 1);
+    assert!(report.hits.is_empty());
+    rag::reindex(&db.0, &http, &cfg, "Legacy", old.revision).await.unwrap();
+    let current = rag::sources(&db.0).unwrap().remove(0);
+    assert_ne!(old.revision, current.revision);
+    assert!(rag::delete(&db.0, "Legacy", old.revision).is_err());
+    assert_eq!(rag::search(&db.0, &http, &cfg, "Notes").await.unwrap().hits[0].text, "Original notes");
+    join.join().unwrap();
+    let (url, join) = mock_embeddings('b', false, 3);
+    cfg.ollama_url = url;
+    let report = rag::search(&db.0, &http, &cfg, "Notes").await.unwrap();
+    assert_eq!(report.skipped_sources, 1);
+    assert!(report.hits.is_empty());
+    join.join().unwrap();
+    // An old binary writing the original schema invalidates the verified metadata.
+    let conn = rusqlite::Connection::open(&db.0).unwrap();
+    conn.execute("UPDATE chunks SET text='Changed by old version' WHERE source='Legacy'", []).unwrap();
+    let after = rag::sources(&db.0).unwrap().remove(0);
+    assert!(after.model_digest.is_empty());
+    assert_ne!(after.revision, current.revision);
+}
+#[tokio::test]
+async fn rag_failed_replace_preserves_old_source() {
+    let db = test_db();
+    let mut cfg = Config::default();
+    let http = client().unwrap();
+    let (url, join) = mock_embeddings('a', false, 3);
+    cfg.ollama_url = url;
+    rag::ingest(&db.0, &http, &cfg, "Notes", "Old text", None).await.unwrap();
+    join.join().unwrap();
+    let old = rag::sources(&db.0).unwrap().remove(0);
+    let (url, join) = mock_embeddings('b', true, 2);
+    cfg.ollama_url = url;
+    assert!(rag::ingest(&db.0, &http, &cfg, "Notes", "New text", Some(old.revision)).await.is_err());
+    join.join().unwrap();
+    let current = rag::sources(&db.0).unwrap().remove(0);
+    assert_eq!(old.revision, current.revision);
+    assert_eq!(old.model_digest, current.model_digest);
+    let (url, join) = mock_embeddings('a', false, 3);
+    cfg.ollama_url = url;
+    assert_eq!(rag::search(&db.0, &http, &cfg, "Notes").await.unwrap().hits[0].text, "Old text");
+    join.join().unwrap();
+}
+
+#[test]
+fn model_identifiers_reject_whitespace() {
+    let mut cfg = Config::default();
+    cfg.embedding_model = "nomic-embed-text ".into();
+    assert!(cfg.validate().is_err());
+    cfg.embedding_model = "some-model:cloud ".into();
+    assert!(cfg.validate().is_err());
 }

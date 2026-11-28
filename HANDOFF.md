@@ -3,7 +3,7 @@
 Windows 11 x64 is the primary release target for this milestone. Windows-first offline desktop assistant using Tauri 2 + Rust + React. Preserve user-facing phases, explicit permission prompts, loopback-only endpoints, short-lived conversation history, ordered reply playback, local SQLite knowledge, and text fallback. Preserve macOS/Linux platform adapters and core regressions, but defer native packaging and device acceptance on those platforms.
 
 ## Candidate identity
-- Version: 0.4.0 (Windows desktop tools and consent hardening candidate; no accepted baseline).
+- Version: 0.5.0 (Windows knowledge retrieval candidate; no accepted baseline).
 - Repository: villartadh/Local-Voice-Assistant (public; source initially published at 5402243; Windows build fix merged at f6a928b; installer smoke merged at 0cfbc4a).
 - Evidence: docs/ENGINEERING-v0.1.1.md; previous candidate remains in Git history and separate source archive.
 - Development environment: Node 24, Rust stable; Linux UI/core test environment. Real user Windows 11 hardware acceptance is separate.
@@ -16,9 +16,10 @@ Windows 11 x64 is the primary release target for this milestone. Windows-first o
 4. PR #2 installer smoke passed all five jobs in run 46133749291 (seven installer checks); merged at 0cfbc4a. Windows 11 real-device acceptance remains pending.
 5. v0.2.0 provisioning PR #3 passed all five CI jobs in run 46139066502 and merged at af7fdf52043bb13cc17f4c948d809d4b511e1e28. Unsigned installer artifact 15261606888, ZIP digest ca6b1469c764ca47d2b53f243afc9a6c7cc2f61f0546f1bfbe9fdd24623f9ba4; smoke evidence artifact 15261477427. Real-device UAT remains pending.
 6. v0.3.0 voice reliability PR #4 passed all five CI jobs in run 46140933727 and merged at 96c92d10833ad06aa7aef5ae33b2b0db044cc208. Installer artifact 15261942099, ZIP digest 56f0e763bf5158f4634138e1edce2f64febfb90da46883c8d2053f88a9580f6b; smoke artifact 15261927164. Device selection, capture ownership, timeout, and shortcut profiles are engineering verified. Physical microphone tests and measured latency on Ryzen 7 5700G/16 GB/GTX 1050 Ti remain pending.
-7. v0.4.0 validates the six tool intents and exact arguments, binds one-use approvals to turn/nonce/main window, limits prompts and repeat denials, rechecks saved permissions, bounds native commands and screenshot input, and exposes transient tool outcomes. Local 14 contract tests and frontend build passed; browser/native CI is required. Physical desktop, clipboard, screenshot and vision UAT remain pending. Next v0.5.0: knowledge ingestion, retrieval and privacy robustness.
-8. Extend LDC using the existing project handoff discipline: sanitized sessions, diagnostics, targeted/full gates, immutable evidence manifests, checksums, archive/support ZIP, protected accepted baseline.
-9. Expand tool adapter tests, PDF/DOCX import, multilingual speech, macOS/Linux manual acceptance.
+7. v0.4.0 validates the six tool intents and exact arguments, binds one-use approvals to turn/nonce/main window, limits prompts and repeat denials, rechecks saved permissions, bounds native commands and screenshot input, and exposes transient tool outcomes. All five CI jobs passed in run 46142813151; PR #5 merged at 1c95d2f313e4924f18ffdc96dc20418af43ce110. Installer artifact 15263255029, ZIP digest e2fc4668ab2269a089b95069b0fce32489e1737df438fe766af1cf1d12bbd848; smoke artifact 15263052431. Physical desktop, clipboard, screenshot and vision UAT remain pending.
+8. v0.5.0 adds model fingerprints, safe atomic revision-checked writes, migration, re-indexing and direct search inspection. New core/mock and preview regressions require fresh CI; actual embeddings and grounded answers require live UAT.
+9. Next v0.6.0: extend LDC using the existing project handoff discipline: sanitized sessions, diagnostics, targeted/full gates, immutable evidence manifests, checksums, archive/support ZIP, protected accepted baseline.
+10. Expand tool adapter tests, PDF/DOCX import, multilingual speech, macOS/Linux manual acceptance.
 
 ## Branch & release policy
 Use short-lived feature branches and reviewed PRs. Main is the integration branch, not a guaranteed accepted release. Protect accepted tags and release manifests; never force-push a baseline. CI reports and real device UAT are different gates. Record limitations, regressions and rollback path in every candidate handoff. Archive prior candidate before modifying installer/data schema. Avoid deleting unmerged branches without explicit approval.

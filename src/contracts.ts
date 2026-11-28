@@ -2,7 +2,15 @@ export type Config = {
  whisper_model:string;language:string;microphone_name:string;hotkey_profile:string;ollama_url:string;chat_model:string;embedding_model:string;vision_model:string;
  tts_url:string;voice:string;tts_enabled:boolean;system_prompt:string;tools:Record<string,boolean>;allow_browser:boolean;
 }
-export type KnowledgeSource={name:string;chunks:number;model:string};
+export type KnowledgeSource={name:string;chunks:number;model:string;revision:number;model_digest:string;dimensions:number;indexed_bytes:number};
+export type KnowledgeRef={source:string;chunk:number;score:number};
+export type KnowledgeHit=KnowledgeRef&{text:string};
+export type KnowledgeSearchReport={model:string;hits:KnowledgeHit[];skipped_sources:number;invalid_chunks:number};
+export function knowledgeCompatibility(source:KnowledgeSource,model:string):string {
+ if(!source.model_digest||!source.dimensions)return 'Legacy index — re-index required';
+ if(!modelInstalled(model,[source.model]))return 'Different model — re-index required';
+ return 'Indexed · fingerprint checked during search';
+}
 export type Diagnostics={whisper_file_exists:boolean;ollama_reachable:boolean;available_models:string[];tts_health_endpoint_ok:boolean;version:string;platform:string;strict_loopback:boolean};
 export type InputDevices={default_name:string|null;devices:{name:string;ambiguous:boolean}[]};
 export type HotkeyStatus={profile:string;talk:string;dismiss:string;talk_registered:boolean;dismiss_registered:boolean};
@@ -33,8 +41,8 @@ export const defaultConfig:Config={
  tools:{current_time:true,search_knowledge:true,read_clipboard:false,take_screenshot:false,open_url:false,running_apps:false},allow_browser:false
 };
 export type Phase='idle'|'starting'|'listening'|'processing'|'thinking'|'speaking'|'error';
-export type Turn={id:number;phase:Phase;user:string;answer:string;error:string;warning:string;tool:string;toolOutcome:ToolOutcome|null;approval:Approval|null;done:boolean};
-export const emptyTurn=(id=0):Turn=>({id,phase:'idle',user:'',answer:'',error:'',warning:'',tool:'',toolOutcome:null,approval:null,done:false});
+export type Turn={id:number;phase:Phase;user:string;answer:string;error:string;warning:string;tool:string;toolOutcome:ToolOutcome|null;knowledgeRefs:KnowledgeRef[];approval:Approval|null;done:boolean};
+export const emptyTurn=(id=0):Turn=>({id,phase:'idle',user:'',answer:'',error:'',warning:'',tool:'',toolOutcome:null,knowledgeRefs:[],approval:null,done:false});
 export function applyEvent(state:Turn,event:VoiceEvent):Turn{
  if(event.turn<state.id)return state;
  if(event.kind==='reset')return emptyTurn(event.turn);
@@ -47,6 +55,11 @@ export function applyEvent(state:Turn,event:VoiceEvent):Turn{
  case 'warning':return {...next,warning:String(event.data)};
  case 'tool':return {...next,tool:String(event.data),toolOutcome:null};
  case 'tool_result':return {...next,tool:'',toolOutcome:event.data as ToolOutcome};
+ case 'knowledge_refs':{
+  const refs=new Map(next.knowledgeRefs.map(r=>[JSON.stringify([r.source,r.chunk]),r]));
+  for(const ref of event.data as KnowledgeRef[])refs.set(JSON.stringify([ref.source,ref.chunk]),ref);
+  return {...next,knowledgeRefs:[...refs.values()].slice(0,15)};
+ }
  case 'approval':return {...next,approval:event.data as Approval};
  case 'approval_closed':return next.approval?.nonce===event.data?{...next,approval:null}:next;
  case 'done':return {...next,done:true,tool:'',approval:null,phase:'idle'};
