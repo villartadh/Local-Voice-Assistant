@@ -32,6 +32,9 @@ Primary release gate: run all cases against the precise packaged version, Window
 - [ ] Performance: run identical short and longer prompts with each profile. Record version, profile, model tags and exact hardware separately. Compare cold and repeated warm voice turns; verify path change and settings save invalidate Whisper cache; low-memory never reports a cache hit. Verify missing/failed/cancelled stages are not recorded as zero. Check first response token, first audio ready, actual first playback, emitted-audio completion and backend finish separately. Check Task Manager RAM, CPU and GPU VRAM; report observed values, not assumptions.
 - [ ] Very long output: verify per-profile TTS count/byte limits and frontend queue bounds. Confirm that spoken prefix plays in order, warning is visible when limited, full generated text remains visible, and cancelled/failed/stale chunks cannot produce a false playback-complete measurement.
 
+- [ ] On a stopped isolated test profile, back up current settings/backup/SQLite (include WAL/SHM if present), hash and verify the copy, then validate restored config, database integrity, source counts and fingerprint without modifying original.
+- [ ] On a disposable profile, verify both exact prior and new candidate installers and data compatibility, run cross-version upgrade and isolated rollback, and confirm recovery preserves original settings and knowledge. Same-version CI reinstall does not count.
+
 ## Per-scenario acceptance record (G7)
 Keep all checklist cases pending until run on the actual target device.
 For every case, assign a stable scenario ID (e.g. WIN-001), and record:
@@ -41,3 +44,5 @@ sanitized evidence location, operator, date/time with timezone, PASS/FAIL or
 PENDING HUMAN, issue and required retest. Record a separate row per device,
 scale or failed scenario. Do not publish personal logs or real model inputs.
 Successful hosted automation is not a substitute for this ledger.
+
+The v0.9 [pilot guide](PILOT.md) provides an offline package verifier and a 37-scenario blank local UAT ledger bound to the candidate digest. Repeat observations and retain failures with explicit retest references. A completed record requires operator review; no automatic UAT approval or production promotion.

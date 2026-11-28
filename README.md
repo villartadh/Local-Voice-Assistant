@@ -1,5 +1,5 @@
 # Local Voice Assistant
-**v0.8.0 · Engineering candidate · Windows 11 x64 priority · NOT production accepted**
+**v0.9.0 · Engineering candidate · Windows 11 x64 priority · NOT production accepted**
 
 A privacy-first local desktop voice assistant built with Tauri 2, Rust, React 19, whisper-rs, cpal, Ollama, and an OpenAI-compatible local Chatterbox TTS endpoint.
 
@@ -88,13 +88,23 @@ Browser tests simulate 100/125/150% density and compact viewports; portable
 geometry tests cover taskbar offsets and negative monitor origins. This
 does not prove actual native Windows 11 scaling or screen-reader acceptance.
 
+## Windows pilot preparation (v0.9.0)
+The offline verifier checks an extracted installer, manifest and smoke evidence
+against a separately pinned manifest digest, checkout SHA and run ID. The
+local pilot ledger creates 37 stable, initially pending manual scenarios;
+unresolved failures cannot be hidden by an unrelated PASS. Hosted Windows
+CI adds same-version reinstall state preservation and startup liveness on a
+fresh disposable runner, plus portable synthetic backup/restore rehearsal.
+These are engineering checks, not actual upgrade, rollout or UAT. See
+[the pilot guide](docs/PILOT.md).
+
 ## Windows installer candidate
-The [corrected v0.7.0 run](https://github.com/villartadh/Local-Voice-Assistant/actions/runs/46188310757)
-passed all five CI jobs and its installer, smoke and manifest were downloaded
-and verified; PR #8 merged into develop. See the [integration checkpoint](docs/checkpoints/2026-11-29-v0.7-integrated.md).
-The v0.8 candidate requires its own full CI and checksum verification.
-Installers are unsigned and require local models; hosted checks are not
-Windows 11 hardware acceptance. No accepted baseline or release exists.
+[v0.8.0 corrected CI](https://github.com/villartadh/Local-Voice-Assistant/actions/runs/46192902403)
+passed all five jobs; PR #9 merged into develop with verified installer,
+manifest, smoke and screenshot identities. [Checkpoint](docs/checkpoints/2026-11-29-v0.8-integrated.md).
+The v0.9 candidate requires its own fresh full gate and exact-source
+verification. Installers are unsigned and require separately installed local
+models. No accepted baseline or release exists.
 
 ## Development continuity
 Use `develop` for verified development PRs; the historical `main` is frozen pending an owner-approved release. See [AGENTS.md](AGENTS.md), the [handoff](HANDOFF.md), [G0–G7 gates](docs/GATES.md), and [release/recovery policy](docs/RELEASE.md).

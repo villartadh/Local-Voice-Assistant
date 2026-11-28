@@ -5,12 +5,18 @@ param(
     [string]$ReportPath = 'evidence/windows-installer-smoke.json'
 )
 $ErrorActionPreference = 'Stop'
-if ($env:OS -ne 'Windows_NT' -or $env:GITHUB_ACTIONS -ne 'true' -or -not $env:RUNNER_TEMP) {
+if ($env:OS -ne 'Windows_NT' -or $env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or -not $env:RUNNER_TEMP) {
     throw 'Run the installer smoke test only on a disposable Windows Actions runner.'
 }
 
 $expectedVersion = (Get-Content -Raw 'src-tauri/tauri.conf.json' | ConvertFrom-Json).version
 $installRoot = Join-Path $env:RUNNER_TEMP ('voice-assistant-smoke-' + [guid]::NewGuid().ToString('N'))
+# The installer uses the normal Tauri app config directory. Accept only a
+# fresh disposable runner; never operate on existing application data.
+$fixtureData = Join-Path ([Environment]::GetFolderPath('ApplicationData')) 'com.localvoice.assistant'
+if (Test-Path -LiteralPath $fixtureData) {
+    throw 'Unexpected existing application data; refusing the disposable fixture.'
+}
 $report = [ordered]@{
     schema = 1
     version = $expectedVersion
@@ -20,7 +26,7 @@ $report = [ordered]@{
     tested_at_utc = [DateTime]::UtcNow.ToString('o')
     engineering = [ordered]@{}
     manual_uat = 'PENDING'
-    note = 'Disposable Windows runner; actual Windows 11 client hardware, AI models, microphone and playback are not tested.'
+    note = 'Disposable Windows runner; same-version reinstall uses synthetic settings and SQLite only. Cross-version upgrades, rollback, real Windows 11 hardware, AI models, microphone and playback are not tested.'
 }
 $app = $null
 $failure = $null
@@ -34,6 +40,25 @@ function Invoke-QuietInstaller([string]$Executable, [string]$Arguments) {
     if ($process.ExitCode -ne 0) {
         throw "Installer or uninstaller returned exit code $($process.ExitCode)."
     }
+}
+
+function Stop-TestAssistant($Process) {
+    if ($null -eq $Process) { return }
+    $Process.Refresh()
+    if (-not $Process.HasExited) {
+        Stop-Process -Id $Process.Id -Force -ErrorAction Stop
+        if (-not $Process.WaitForExit(10000)) { throw 'Test assistant did not stop.' }
+    }
+}
+function Assert-OrdinaryFixtureFile([string]$Path) {
+    $item = Get-Item -LiteralPath $Path -Force
+    if ($item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+        throw 'Unexpected non-regular fixture file.'
+    }
+}
+function Get-FixtureHash([string]$Path) {
+    Assert-OrdinaryFixtureFile $Path
+    return (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash
 }
 
 function Get-PeMachine([string]$Executable) {
@@ -132,6 +157,74 @@ try {
     $app.Refresh()
     if ($app.HasExited) { throw 'Application exited during the startup liveness check.' }
     $report.engineering.startup_liveness = 'PASS'
+
+    # The Settings webview lists local sources on first load, creating a real
+    # SQLite file. Check it exists before using it as a synthetic fixture.
+    $db = Join-Path $fixtureData 'knowledge.sqlite3'
+    $deadline = [DateTime]::UtcNow.AddSeconds(30)
+    $dbReady = $false
+    while ([DateTime]::UtcNow -lt $deadline) {
+        if ((Test-Path -LiteralPath $db -PathType Leaf) -and
+            (Get-Item -LiteralPath $db).Length -ge 100 -and
+            -not (Test-Path -LiteralPath "$db-journal") -and
+            -not (Test-Path -LiteralPath "$db-wal")) {
+            $dbReady = $true
+            break
+        }
+        Start-Sleep -Milliseconds 500
+    }
+    if (-not $dbReady) { throw 'SQLite fixture did not finish initialization.' }
+    Stop-TestAssistant $app
+    $app = $null
+    $dataItem = Get-Item -LiteralPath $fixtureData -Force
+    if (-not $dataItem.PSIsContainer -or ($dataItem.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+        throw 'Unexpected application data directory.'
+    }
+    Assert-OrdinaryFixtureFile $db
+    $dbStream = [IO.File]::OpenRead($db)
+    try {
+        $header = [byte[]]::new(16)
+        if ($dbStream.Read($header, 0, 16) -ne 16 -or
+            [Text.Encoding]::ASCII.GetString($header) -ne ('SQLite format 3' + [char]0)) {
+            throw 'SQLite fixture was not initialized.'
+        }
+    } finally { $dbStream.Dispose() }
+
+    # These are explicit synthetic settings, written only to previously absent
+    # files on this disposable runner. Neither model nor recording is used.
+    $settings = Join-Path $fixtureData 'config.json'
+    $backup = Join-Path $fixtureData 'config.bak'
+    $utf8 = [Text.UTF8Encoding]::new($false)
+    foreach ($entry in @(@{path=$settings; text='{"chat_model":"qwen3:1.7b","tts_enabled":false}'},
+                           @{path=$backup; text='{"chat_model":"qwen3:4b","tts_enabled":false}'})) {
+        $stream = [IO.File]::Open($entry.path, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write)
+        try {
+            $payload = $utf8.GetBytes($entry.text)
+            $stream.Write($payload, 0, $payload.Length)
+            $stream.Flush()
+        } finally { $stream.Dispose() }
+    }
+    $files = @($settings, $backup, $db)
+    $hashes = @{}
+    foreach ($file in $files) { $hashes[$file] = Get-FixtureHash $file }
+
+    # Reinstall the exact same version into the same isolated install path.
+    # This is NOT a cross-version upgrade or downgrade.
+    Invoke-QuietInstaller $installer.FullName "/S /D=$installRoot"
+    foreach ($file in $files) {
+        if ((Get-FixtureHash $file) -ne $hashes[$file]) { throw 'Reinstall changed a synthetic state file.' }
+    }
+    if ((Get-FileHash -LiteralPath $binary -Algorithm SHA256).Hash.ToLowerInvariant() -ne $report.application_sha256) {
+        throw 'Reinstalled executable differs from verified installed bytes.'
+    }
+    $report.engineering.reinstall_state_preserved = 'PASS'
+    $app = Start-Process -FilePath $binary -WorkingDirectory $installRoot -PassThru
+    Start-Sleep -Seconds 8
+    $app.Refresh()
+    if ($app.HasExited) { throw 'Reinstalled application exited during startup.' }
+    if ((Get-FixtureHash $settings) -ne $hashes[$settings] -or
+        (Get-FixtureHash $backup) -ne $hashes[$backup]) { throw 'Restart changed saved synthetic settings.' }
+    $report.engineering.reinstall_startup_liveness = 'PASS'
 } catch {
     $failure = $_.Exception.Message
 } finally {

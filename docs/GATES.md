@@ -30,6 +30,13 @@ Conflicting outcomes for the same head are investigated, not cherry-picked.
 The active GitHub ruleset requires the five checks and pull requests on main/develop;
 this contract additionally requires exact-head/base reconciliation.
 
+## v0.9 pilot preparation extension
+The native job now requires both same-version synthetic reinstall checks in
+addition to the original nine; manifest verification and blank manual UAT
+template creation are mandatory. Portable backup/restore rehearsal uses only
+isolated fixtures. Prior versions retain their original nine-check contract.
+Cross-version upgrade/rollback and actual UAT are not inferred from these tests.
+
 ## Developer evidence
 Use `node scripts/gate.mjs --profile frontend|core|browser|native|full` (one
 profile per invocation). This is a local aid, not a replacement for Windows
@@ -44,4 +51,5 @@ Use the checkpoint ledger for actual run/PR/artifact IDs and results.
 - [Verified v0.6.0 / v0.7.0 historical candidates](checkpoints/2026-11-29-v0.6-v0.7.md)
 - [Alignment recovery, protection and byte verification](checkpoints/2026-11-29-v0.7-alignment-recovery.md)
 - [v0.7 integrated exact-tree and candidate evidence](checkpoints/2026-11-29-v0.7-integrated.md)
+- [v0.8 integrated exact-source checkpoint](checkpoints/2026-11-29-v0.8-integrated.md)
 - [UAT](UAT.md) remains PENDING HUMAN; no baseline accepted.

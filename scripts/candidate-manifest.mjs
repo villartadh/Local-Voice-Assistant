@@ -10,6 +10,11 @@ export const smokeChecks = Object.freeze([
   'bundle','silent_install','installed_x64','version','provisioning_resource',
   'provisioning_offline_probe','native_settings_window','startup_liveness','silent_uninstall'
 ]);
+export const reinstallChecks = Object.freeze(['reinstall_state_preserved','reinstall_startup_liveness']);
+export function requiredSmokeChecks(version) {
+  const [major,minor]=String(version).split('.').map(Number);
+  return major>0 || minor>=9 ? [...smokeChecks,...reinstallChecks] : [...smokeChecks];
+}
 const shaPattern = /^[a-f0-9]{40}$/;
 const digestPattern = /^[a-f0-9]{64}$/;
 const runPattern = /^[1-9][0-9]*$/;
@@ -33,10 +38,11 @@ export function buildManifest({version,source,run,environment,smokeBytes,install
   need(environment.platform === 'win32' && environment.arch === 'x64', 'Windows x64 runner required');
   need(installerPattern.test(installerName) && installerBytes.length > 0, 'Invalid installer');
   const smoke = json(smokeBytes);
+  const checks = requiredSmokeChecks(version);
   need(smoke.schema === 1 && smoke.version === version && smoke.platform === 'windows-x64'
     && String(smoke.run_id) === run.id, 'Smoke report identity mismatch');
   need(smoke.result === 'PASS' && smoke.manual_uat === 'PENDING' &&
-    smokeChecks.every(key => smoke.engineering?.[key] === 'PASS'), 'Required smoke checks not all passed');
+    checks.every(key => smoke.engineering?.[key] === 'PASS'), 'Required smoke checks not all passed');
   need(smoke.installer === installerName && smoke.installer_size_bytes === installerBytes.length
     && digestPattern.test(smoke.installer_sha256) && smoke.installer_sha256 === sha256(installerBytes),
     'Installer does not match smoke report');
@@ -51,7 +57,7 @@ export function buildManifest({version,source,run,environment,smokeBytes,install
     installer:{filename:installerName,bytes:installerBytes.length,sha256:smoke.installer_sha256,
       installed_application_sha256:smoke.application_sha256},
     smoke:{filename:'windows-installer-smoke.json',bytes:smokeBytes.length,sha256:sha256(smokeBytes),
-      tested_at_utc:smoke.tested_at_utc,checks:Object.fromEntries(smokeChecks.map(key=>[key,'PASS']))},
+      tested_at_utc:smoke.tested_at_utc,checks:Object.fromEntries(checks.map(key=>[key,'PASS']))},
     windows_packaging:'PASS',manual_uat:'PENDING HUMAN',
     limitations:['Other CI jobs must be checked independently','No physical Windows 11 acceptance','Unsigned installer; hashes are not signatures']
   };
