@@ -16,3 +16,9 @@ An interrupted process may leave an incomplete directory, which cannot verify.
 Manual UAT stays PENDING regardless of automated success. The accepted baseline is still unset.
 Do not archive raw application folders. Support ZIP, interactive diagnostic monitor, native
 runtime session events and signed/protected baseline manifests remain future LDC increments.
+
+The verifier also validates the exact allowlisted schema, UUID/session-directory binding,
+timestamps, expected ordered gate set, result consistency, and pending manual acceptance
+state. Unknown fields, missing files, oversized manifests, symlink session directories
+and malformed or rehashed invalid records fail closed. This does not authenticate
+a maliciously rewritten but otherwise valid manifest; protected CI evidence is still required.
