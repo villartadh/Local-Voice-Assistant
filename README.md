@@ -7,7 +7,7 @@ A privacy-first local desktop voice assistant built with Tauri 2, Rust, React 19
 - System-tray app with a floating, frameless orb; no main window on routine launch. First launch opens a guided setup checklist with read-only local model discovery and an explicitly approved Windows download console.
 - Push-to-talk: hold **Ctrl+Alt+Z**, release to transcribe. **Ctrl+Alt+X** dismisses and cancels the turn by default. Settings → Voice & hotkeys supports an alternate F9/F10 profile (save, quit and restart). On-screen hold-to-talk and text input are alternatives.
 - CPU-native Whisper STT, local Ollama chat/tool planning, sentence-based TTS streaming and an ordered cancellable audio queue.
-- Settings for model path, chat/embedding/vision models, local endpoints, voice, language, prompt and tool permissions.
+- Settings for model path, chat/embedding/vision models, local endpoints, voice, separate recognition and reply languages, prompt and tool permissions.
 - Tool execution: time, knowledge search, clipboard, visible apps, primary-screen vision and HTTP(S) URL opening. Sensitive tools default off and request one-time approval. Browser access requires a separate opt-in.
 - Local SQLite knowledge management: UTF-8 text ingestion, revision-checked replacement/deletion, model-fingerprint validation, re-indexing, search preview and retrieved source references.
 - Memory is short-lived (last six completed text turns) and clears on restart or Clear conversation.
@@ -136,7 +136,7 @@ Use `develop` for verified development PRs; the historical `main` is frozen pend
 - Full model weights, native installer and model services are not bundled in source.
 - Native OS interaction needs microphone permission, supported desktop session and documented local models. Shortcut registration logs a failure if it conflicts with another app.
 - Two configurable hotkey profiles are supported, with restart required; arbitrary custom key mappings are not supported yet. Automatic service startup, measured hardware benchmarks, PDF/OCR and legacy DOC ingestion, persistent conversation history and complete LDC session/archive integration remain roadmap items.
-- Whisper recognition of Filipino/Cebuano and Chatterbox non-English TTS are model-dependent; Nano is English-only.
+- [Reply language preferences](docs/REPLY-LANGUAGE.md) request English, Filipino, Cebuano, or input-language matching from the local chat model. They do not guarantee recognition or speech synthesis. Filipino needs a multilingual Whisper model; Cebuano recognition is best effort. Chatterbox non-English speech is model-dependent; Nano is English-only.
 - A model may misunderstand or hallucinate. Confirm sensitive actions, especially browsing. Do not add private data unless you trust the local services.
 - RAG sources are plaintext in the local SQLite database, not encrypted. The application does not record raw audio or write screen images to persistent user data.
 - Full desktop native validation, live AI and hardware acceptance are **PENDING**, even when mock tests pass.

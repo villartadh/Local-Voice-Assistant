@@ -26,3 +26,10 @@
   Complex Word hidden-style semantics are not interpreted; inspect the draft
   before indexing. No document bytes, text or filenames are added to logs,
   CI or support archives by this importer. See [format limits](DOCUMENT-IMPORT.md).
+
+### Reply language (v0.12)
+Reply preferences are fixed backend-validated values. Only fixed prompt
+clauses are added, never arbitrary language instructions from the settings
+field. Tool consent, knowledge citation rules and loopback-only services
+are unchanged. No transcript or language preference is added to the
+structural diagnostics export. No language-specific cloud service is used.

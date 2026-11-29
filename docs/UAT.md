@@ -47,6 +47,20 @@ plain-text import remains supported. Follow [the format limits](DOCUMENT-IMPORT.
 Record observations under WIN-022; no new historical ledger IDs or
 synthetic CI results are treated as human acceptance.
 
+## v0.12 multilingual reply preferences
+On the real device use short synthetic English, Filipino and Cebuano typed
+questions and recorded speech with local multilingual Whisper. Select
+recognition and reply languages independently, save, restart and verify
+settings persist; compare Model default, Match my input language and each
+explicit reply preference. Test mixed input, a request to answer in another
+language with matching enabled, source references, prompt/personality and
+text-only fallback. Observe the actual model and speech output; do not
+interpret the selected preference as proof of Cebuano recognition or
+Chatterbox language support. Verify that prior settings without a reply
+language migrate to the unchanged default; use isolated settings only.
+Record results with existing recognition, TTS, text chat and settings cases,
+not new historical ledger IDs.
+
 ## Per-scenario acceptance record (G7)
 Keep all checklist cases pending until run on the actual target device.
 For every case, assign a stable scenario ID (e.g. WIN-001), and record:

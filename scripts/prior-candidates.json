@@ -18,5 +18,15 @@
     "installer_filename": "Local Voice Assistant_0.10.0_x64-setup.exe",
     "installer_sha256": "38bf7e7cb787a971efe5942cb23e61634cd9c5230bf8c70d2d69c045678aecc0",
     "installed_application_sha256": "52e06df8859388b774e8affff0843bb5042798e23d79e740cedac2281ede9ce7"
+  },
+  "0.12.0": {
+    "version": "0.11.0",
+    "run_id": "46204488500",
+    "checkout_sha": "840ed80e472893df682404d9cb4f67e422c04188",
+    "tree_sha": "fbe21c4154d06011bff3da78b28b0cda023aef4a",
+    "manifest_sha256": "ddf65bc6399aeaf7761ca8c779eba6acafc5cb47ec4f0ece5046ca58830368de",
+    "installer_filename": "Local Voice Assistant_0.11.0_x64-setup.exe",
+    "installer_sha256": "3b1f631acf1e13c29026d04eec0fca1abdf43a2369f682d99795d46ff2fb5bec",
+    "installed_application_sha256": "c0c50fb32bd08b1bfc578267f7357a09a85bd645646291a7b778817d48a12c9b"
   }
 }

@@ -1,7 +1,7 @@
 import {invoke} from '@tauri-apps/api/core';
 import {listen} from '@tauri-apps/api/event';
 import packageInfo from '../package.json';
-import {defaultConfig,modelInstalled,type DiagnosticCode,type DiagnosticEntry,type SessionReport,type SessionProbe,type KnowledgeSearchReport,type Config,type VoiceEvent,type KnowledgeSource} from './contracts';
+import {defaultConfig,isReplyLanguage,modelInstalled,type DiagnosticCode,type DiagnosticEntry,type SessionReport,type SessionProbe,type KnowledgeSearchReport,type Config,type VoiceEvent,type KnowledgeSource} from './contracts';
 export const native=typeof window!=='undefined'&&'__TAURI_INTERNALS__' in window;
 let config:Config=structuredClone(defaultConfig);
 const pretendRecovery=typeof window!=='undefined'&&new URLSearchParams(window.location.search).has('demoRecovery');
@@ -76,7 +76,7 @@ export async function command<T=void>(name:string,args:Record<string,unknown>={}
  switch(name){
  case 'get_setup_required':value=new URLSearchParams(window.location.search).has('setup');break;
  case 'get_config':value=structuredClone(config);break;
- case 'set_config':if(saved&&!currentInvalid)backup=structuredClone(config);config=structuredClone(args.config as Config);saved=true;currentInvalid=false;probe=null;log('config_saved');break;
+ case 'set_config':if(!isReplyLanguage((args.config as Config).reply_language))throw new Error('Choose a supported reply language');if(saved&&!currentInvalid)backup=structuredClone(config);config=structuredClone(args.config as Config);saved=true;currentInvalid=false;probe=null;log('config_saved');break;
  case 'get_session_report':value=report();break;
  case 'report_playback_started':case 'report_playback_finished':break;
  case 'clear_diagnostic_journal':journal=[];discarded=0;probe=null;demoLatency=false;log('journal_cleared');break;

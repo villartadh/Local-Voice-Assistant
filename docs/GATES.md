@@ -54,6 +54,15 @@ compatibility. The existing 18 native installer smoke checks remain; the
 versioned prior fixture advances to the exact verified v0.10 package.
 Physical WebView2 extraction/model ingestion remain WIN-022 UAT.
 
+## v0.12 multilingual reply preference extension
+Add two core regression cases for default migration, fixed language prompt
+construction, safety instructions, round-trip and rejection of unsupported
+values; three JS regressions and two browser workflows (35 total).
+Recognition remains independent of reply language, with filename-only
+Whisper guidance and TTS limitations. Existing 18 native smoke checks,
+37-case blank ledger and pinned prior candidate verification remain.
+Actual language adherence, recognition and pronunciation remain G7.
+
 ## Developer evidence
 Use `node scripts/gate.mjs --profile frontend|core|browser|native|full` (one
 profile per invocation). This is a local aid, not a replacement for Windows
@@ -71,4 +80,5 @@ Use the checkpoint ledger for actual run/PR/artifact IDs and results.
 - [v0.8 integrated exact-source checkpoint](checkpoints/2026-11-29-v0.8-integrated.md)
 - [v0.9 integrated exact-source checkpoint](checkpoints/2026-11-29-v0.9-integrated.md)
 - [v0.10 integrated exact-source checkpoint](checkpoints/2026-11-29-v0.10-integrated.md)
+- [v0.11 integrated exact-source checkpoint](checkpoints/2026-11-29-v0.11-integrated.md)
 - [UAT](UAT.md) remains PENDING HUMAN; no baseline accepted.

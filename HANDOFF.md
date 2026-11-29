@@ -5,24 +5,26 @@
 - Canonical repository: https://github.com/villartadh/Local-Voice-Assistant (public).
 - Operating reference: [Project Handoff and Continuation Playbook v1.0](https://chatgpt.com/space/page_81715760d6148191b146cb71cd9950df).
 - Scope: authorized reversible engineering and development integration. Real device/data acceptance and release promotion require explicit owner authorization.
-- Last checkpoint: 2026-11-29T07:57:49+08:00; verify live refs and runs at resume.
+- Last checkpoint: 2026-11-29 Asia/Manila; verify live refs and runs at resume.
 - Instructions: [AGENTS.md](AGENTS.md), [G0–G7](docs/GATES.md), [release/recovery](docs/RELEASE.md).
-- Milestone: v0.11.0 local Word knowledge import candidate, NOT PROMOTED.
+- Milestone: v0.12.0 multilingual reply preference candidate, NOT PROMOTED.
 
 ## Source of truth
 - Accepted baseline: **NONE**. The historical main commit
   `71b97e063bd6b9253cb3e888af050e645e84f1b7` (v0.5.0) is frozen, **not accepted**.
-- Integration: `develop`; v0.10.0 PR #11 merged at
-  `aacb15dde23461a361b0fea729293220d58410f9` with tree
-  `f8f9f2faf59f4f01a9d8621fce2c1d49ad4e8ce6`, matching PR run
-  [46199329247](https://github.com/villartadh/Local-Voice-Assistant/actions/runs/46199329247)
-  (5/5 PASS; all ZIPs, 18 native smoke checks, blank 37-case ledger, screenshots verified).
-  Integrated push [46203553923](https://github.com/villartadh/Local-Voice-Assistant/actions/runs/46203553923)
-  started; reconcile final artifacts. [Checkpoint](docs/checkpoints/2026-11-29-v0.10-integrated.md).
-- Candidate branch: `feat/local-docx-import` based on exact v0.10 integrated
-  source; resolve live PR head/base and gate before merging.
-- Local start commit `e495977c4c3d5f60551fe43a8cfe4baa28caafaa` matches
-  integrated remote tree. Connector commit IDs may differ; verify tree.
+- Integration: `develop`; v0.11.0 PR #12 merged at
+  `4b87b51e4fac2f684915a33047c44fef5868b91c`. Exact two parents
+  and 25 changed-file blobs matched; PR tree
+  `fbe21c4154d06011bff3da78b28b0cda023aef4a`.
+  [PR run 46204488500](https://github.com/villartadh/Local-Voice-Assistant/actions/runs/46204488500)
+  5/5 PASS, 33 browser tests, 18 installer checks, all five ZIPs and
+  blank 37-case ledger verified. [Integrated run 46206054181](https://github.com/villartadh/Local-Voice-Assistant/actions/runs/46206054181)
+  started; verify final manifest tree and artifacts.
+  [Checkpoint](docs/checkpoints/2026-11-29-v0.11-integrated.md).
+- Candidate branch: `feat/reply-language` based on exact v0.11
+  integrated source; resolve live PR head/base and gate before merging.
+- Local start commit `a5518c809e417c285a21a25b508a778a1a35dfd8`
+  has the same reviewed v0.11 source tree. Connector commit IDs may differ.
 - Protected behavior: local loopback AI, explicit sensitive-tool consent,
   bounded transient audio/screen/diagnostics, cancellation, ordered speech,
   settings backup preserving previous bytes, revision-safe SQLite, text fallback.
@@ -65,31 +67,34 @@
   integrated; all 18 native smoke checks PASS. Real device/data untouched.
 - v0.11.0: local bounded Word DOCX main-body text extraction, editable draft
   review and explicit ingestion. No document rendering or external links
-  resolved. Portable ZIP, CRC and UTF-8 tests PASS; hosted UI gate required.
+  resolved. PR #12 integrated, 47 JS/33 browser/18 smoke checks PASS.
+- v0.12.0: independent recognition/reply preferences, unchanged default
+  behavior, fixed backend allowlist, model/TTS limitations and local
+  settings backup/restore. 50 JS tests/build PASS; hosted gate required.
 - Playbook migration: dedicated develop, standardized handoff, gate mapping,
   candidate manifest/checksum generation and rollback policy.
 - [Prior handoff and detailed history](docs/handoff-history/2026-11-29-pre-alignment.md).
   [Verified CI and artifact ledger](docs/checkpoints/2026-11-29-v0.6-v0.7.md).
 
 ## Outstanding work
-1. Reconcile final v0.10 integrated push and v0.11 exact head/base CI on
-   `feat/local-docx-import`. Verify 33 browser scenarios, new document
-   preview screenshot, 18 native smoke checks and blank 37-case ledger.
-   Previous v0.10 fixture pin expires 2027-02-26; never bypass or substitute.
+1. Reconcile final v0.11 integrated push and v0.12 exact head/base CI on
+   `feat/reply-language`. Verify 35 browser scenarios, new language
+   settings screenshot, 18 native smoke checks and blank 37-case ledger.
+   Exact v0.11 fixture pin expires 2027-02-27; never bypass or substitute.
 2. **Completed:** [active ruleset #28307741](https://github.com/villartadh/Local-Voice-Assistant/rules/28307741)
    protects main/develop; PRs and all five required checks, no force pushes
    or deletion, no bypass. Exact-base/head review remains mandatory.
 3. [Pilot preparation](docs/PILOT.md): physical Windows 11, real models,
    native DPI, microphone, hotkeys, privacy/performance, actual upgrade and
    rollback remain G7 PENDING HUMAN. No test results invented.
-4. PDF/OCR, legacy DOC and multilingual refinement remain deferred.
+4. PDF/OCR and legacy DOC remain deferred; actual multilingual behavior needs UAT.
 
 ## Gate ledger
-Verified v0.10 PR and v0.9 integrated candidate evidence:
-[checkpoint](docs/checkpoints/2026-11-29-v0.10-integrated.md).
-v0.11 local: 47 JS tests PASS, TypeScript/Vite build PASS; prior package
-verified offline; real Office-compatible synthetic ZIP extraction verified.
-Browser tests discovered but local Chromium launcher lacks the executable.
+Verified v0.11 PR and v0.10 integrated candidate evidence:
+[checkpoint](docs/checkpoints/2026-11-29-v0.11-integrated.md).
+v0.12 local: 50 JS tests PASS, TypeScript/Vite build PASS; exact prior
+package independently verified offline; 35 browser tests discovered.
+Local Chromium executable missing (no browser assertions run).
 Rust/native PowerShell unavailable locally; fresh hosted gate required.
 Browser display and synthetic runner evidence do not substitute for G7.
 G7: PENDING HUMAN. [Gate definitions and commands](docs/GATES.md).
@@ -114,9 +119,9 @@ Use exact candidate SHA and executable SHA-256; individual scenario records requ
   durable verified archive and owner approval.
 
 ## Resume here
-1. Resolve live PR for `feat/local-docx-import` into develop; verify
+1. Resolve live PR for `feat/reply-language` into develop; verify
    exact parent/head/tree and all five required jobs.
-2. Check 33 browser scenarios, including 6 local document import workflows,
+2. Check 35 browser scenarios, including 2 multilingual reply workflows,
    screenshot review, 18 smoke checks, exact prior pin and candidate package
    SHA-256. Verify blank 37-case ledger; diagnose failures and retest.
 3. Merge into develop only on fresh exact evidence; verify integrated commit
