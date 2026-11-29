@@ -21,6 +21,8 @@ test('indexed source inspection is explicit, read-only, paginated and local',asy
  await expect(inspector(page).getByRole('status')).toHaveText('Chunks 1–8 of 10');
  await expect(inspector(page).locator('.stored-chunk')).toHaveCount(8);
  await expect(inspector(page).getByRole('heading')).toBeFocused();
+ await expect.poll(async()=> (await inspector(page).getByRole('heading').boundingBox())?.y??Infinity).toBeLessThan(120);
+ await expect(inspector(page).locator('.stored-chunk').first()).toBeInViewport({ratio:0.5});
  await expect(inspector(page).getByRole('button',{name:'Previous chunks'})).toBeDisabled();
  await expect(inspector(page)).not.toContainText('LAST-SYNTHETIC-MARKER');
  await page.screenshot({path:info.outputPath('source-inspection.png'),animations:'disabled'});

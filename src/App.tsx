@@ -150,7 +150,7 @@ function Settings(){
    subscribeInspectionReset(reset).then(fn=>{if(disposed)fn();else unlisten=fn;}).catch(()=>{});
    return()=>{disposed=true;document.removeEventListener('visibilitychange',visibility);unlisten?.();};
  },[]);
- useEffect(()=>{if(inspection)inspectionHeading.current?.focus();},[inspection]);
+ useEffect(()=>{if(inspection){inspectionHeading.current?.scrollIntoView({block:'start',inline:'nearest'});inspectionHeading.current?.focus({preventScroll:true});}},[inspection]);
  const [name,setName]=useState('');const [text,setText]=useState('');const importing=useRef(false);
  const [savedModel,setSavedModel]=useState(defaultConfig.embedding_model);
  const [session,setSession]=useState<SessionReport|null>(null);
