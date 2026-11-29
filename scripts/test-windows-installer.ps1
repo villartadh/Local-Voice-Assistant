@@ -9,6 +9,10 @@ if ($env:OS -ne 'Windows_NT' -or $env:GITHUB_ACTIONS -ne 'true' -or -not $env:RU
     throw 'Run the installer smoke test only on a disposable Windows Actions runner.'
 }
 
+$sourceRevision = (git rev-parse HEAD).Trim()
+if ($LASTEXITCODE -ne 0 -or $sourceRevision -notmatch '^[0-9a-f]{40}$' -or $sourceRevision -ne $env:GITHUB_SHA) {
+    throw 'Installer smoke checkout must match the exact GitHub Actions revision.'
+}
 $expectedVersion = (Get-Content -Raw 'src-tauri/tauri.conf.json' | ConvertFrom-Json).version
 $installRoot = Join-Path $env:RUNNER_TEMP ('voice-assistant-smoke-' + [guid]::NewGuid().ToString('N'))
 $report = [ordered]@{
@@ -17,6 +21,9 @@ $report = [ordered]@{
     platform = 'windows-x64'
     runner_os = [Environment]::OSVersion.VersionString
     run_id = $env:GITHUB_RUN_ID
+    run_attempt = $env:GITHUB_RUN_ATTEMPT
+    source_revision = $sourceRevision
+    release_promotion = 'NOT_PROMOTED'
     tested_at_utc = [DateTime]::UtcNow.ToString('o')
     engineering = [ordered]@{}
     manual_uat = 'PENDING'
