@@ -12,7 +12,7 @@ test('indexed source inspection is explicit, read-only, paginated and local',asy
  page.on('request',r=>{if(!r.url().startsWith('http://127.0.0.1:1420/'))outbound.push(r.url())});
  await page.goto('/?settings=1');
  await page.getByRole('button',{name:'Knowledge',exact:true}).click();
- await add(page,'Synthetic long notes','x'.repeat(3900)+' LAST-SYNTHETIC-MARKER '+'y'.repeat(400));
+ await add(page,'Synthetic long notes','Sample shop stock notes for review '.repeat(120).slice(0,3900)+' LAST-SYNTHETIC-MARKER '+'Synthetic inventory list '.repeat(20).slice(0,400));
  await add(page,'Other synthetic notes','Private other source <img src="https://example.invalid/test">');
  await expect(inspector(page)).toHaveCount(0);
  await page.getByLabel('Source name').fill('Unsaved draft');
@@ -47,6 +47,14 @@ test('inspection closes when leaving knowledge, refreshing or replacing a source
  await add(page,'Synthetic notes','Original text');
  await inspect(page,'Synthetic notes').click();
  await expect(inspector(page)).toContainText('Original text');
+ // Simulate a hidden webview; the native window also emits an explicit reset.
+ await page.evaluate(()=>{
+  Object.defineProperty(document,'hidden',{configurable:true,value:true});
+  document.dispatchEvent(new Event('visibilitychange'));
+  Reflect.deleteProperty(document,'hidden');
+ });
+ await expect(inspector(page)).toHaveCount(0);
+ await inspect(page,'Synthetic notes').click();
  await page.getByRole('button',{name:'Config',exact:true}).click();
  await page.getByRole('button',{name:'Knowledge',exact:true}).click();
  await expect(inspector(page)).toHaveCount(0);

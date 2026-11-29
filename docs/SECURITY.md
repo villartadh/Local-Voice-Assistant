@@ -57,7 +57,7 @@ chunks and no vectors. It makes no model request and does not modify the
 index. A changed revision, malformed stored row or invalid page fails closed.
 The webview also validates the exact source, revision and returned bounds.
 Text is displayed as inert text, not HTML, and is not a reconstruction of
-the original document. Close, refresh, source mutations and tab changes clear
-the visible snapshot. Previously rendered content may remain in OS/browser
+the original document. Close, refresh, source mutations, tab changes and Settings hide clear
+the visible snapshot and invalidate pending inspection replies. Previously rendered content may remain in OS/browser
 memory, screenshots or captures; protect the desktop. No new persistent
 copy, support-report payload or automatic export is created.

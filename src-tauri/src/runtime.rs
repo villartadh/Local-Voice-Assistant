@@ -190,6 +190,9 @@ fn show_settings(app: &AppHandle) {
                 }
             }
         }
+        if matches!(w.is_visible(), Ok(false)) {
+            let _ = app.emit_to("settings", "knowledge-inspection-reset", ());
+        }
         let _ = w.show();
         let _ = w.set_focus();
     }
@@ -1102,6 +1105,9 @@ pub fn run() {
                         .state::<Engine>()
                         .invalidate(window.app_handle(), true);
                 } else {
+                    // Settings is hidden rather than destroyed. Clear the
+                    // explicit private-text snapshot before the next show.
+                    let _ = window.app_handle().emit_to("settings", "knowledge-inspection-reset", ());
                     let _ = window.hide();
                 }
             }

@@ -78,7 +78,7 @@ Add two core SQLite source-inspection regressions (read-only transaction,
 byte-preserving reads, exact revision, bounded pages and corrupt rows), three
 JS projection/chunking regressions and two actual browser workflows (40 total).
 Review the synthetic source-inspection screenshot, draft preservation,
-pagination and privacy/no-network assertions. The native command is
+pagination, hidden Settings reset and privacy/no-network assertions. The native command is
 Settings-only; no AI call, vectors, original file or source writes.
 The 18 native smoke checks and 37-case blank ledger remain; pin verified
 v0.13 package. Physical Windows WebView2 and private-text handling remain G7.

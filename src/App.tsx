@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState,type FormEvent} from 'react';
 import packageInfo from '../package.json';
-import {native,command,subscribe} from './bridge';
+import {native,command,subscribe,subscribeInspectionReset} from './bridge';
 import {applyEvent,emptyTurn,defaultConfig,recentConversationSnapshot,type RecentConversation,replyLanguages,recognitionHint,setupReadiness,selectableLocalModels,hotkeyProfiles,microphoneStatus,knowledgeCompatibility,sourceChunkPage,SOURCE_PAGE_SIZE,type SourceChunkPage,diagnosticAdvice,diagnosticEventLabel,performanceProfiles,durationLabel,type SessionReport,type KnowledgeSearchReport,type InputDevices,type HotkeyStatus,type LocalSetup,type Config,type KnowledgeSource,type Diagnostics,type VoiceEvent} from './contracts';
 import {OrderedAudio} from './player';
 import {readKnowledgeFile} from './documentImport';
@@ -140,6 +140,16 @@ function Settings(){
  const [inspection,setInspection]=useState<SourceChunkPage|null>(null);
  const inspectionHeading=useRef<HTMLHeadingElement>(null);
  const inspectionTrigger=useRef<HTMLButtonElement|null>(null);
+ const inspectionGeneration=useRef(0);
+ const resetInspection=()=>{inspectionGeneration.current++;setInspection(null);};
+ useEffect(()=>{
+   let disposed=false,unlisten:(()=>void)|undefined;
+   const reset=()=>{resetInspection();inspectionTrigger.current=null;};
+   const visibility=()=>{if(document.hidden)reset();};
+   document.addEventListener('visibilitychange',visibility);
+   subscribeInspectionReset(reset).then(fn=>{if(disposed)fn();else unlisten=fn;}).catch(()=>{});
+   return()=>{disposed=true;document.removeEventListener('visibilitychange',visibility);unlisten?.();};
+ },[]);
  useEffect(()=>{if(inspection)inspectionHeading.current?.focus();},[inspection]);
  const [name,setName]=useState('');const [text,setText]=useState('');const importing=useRef(false);
  const [savedModel,setSavedModel]=useState(defaultConfig.embedding_model);
@@ -152,7 +162,7 @@ function Settings(){
  const [hotkeys,setHotkeys]=useState<HotkeyStatus|null>(null);
  const [savedProfile,setSavedProfile]=useState(defaultConfig.hotkey_profile);
  useEffect(()=>{Promise.all([command<Config>('get_config'),command<boolean>('get_setup_required')]).then(([c,required])=>{setConfig(c);setSavedProfile(c.hotkey_profile);setSavedModel(c.embedding_model);setLoaded(true);if(required)setTab('Setup')}).catch(e=>setError(String(e)));command<HotkeyStatus>('get_hotkey_status').then(setHotkeys).catch(e=>setError(String(e)));refresh();},[]);
- const refresh=()=>{setInspection(null);return command<KnowledgeSource[]>('list_sources').then(setSources).catch(e=>setError(String(e)));};
+ const refresh=()=>{resetInspection();return command<KnowledgeSource[]>('list_sources').then(setSources).catch(e=>setError(String(e)));};
  const set=<K extends keyof Config>(key:K,value:Config[K])=>{setHealth(null);if(key==='ollama_url')setInventory(null);setConfig(c=>({...c,[key]:value}));};
  const task=async(fn:()=>Promise<void>)=>{setBusy(true);setError('');setNotice('');try{await fn()}catch(e){setError(String(e))}finally{setBusy(false)}};
  const scan=()=>task(async()=>{setHealth(null);setInventory(null);const result=await command<LocalSetup>('scan_local_setup',{config});setInventory(result);setHealth(result.health);setNotice(native?'Scanned draft settings. No changes saved or models downloaded.':'Simulated preview scan. No real services or files were accessed.');});
@@ -166,16 +176,18 @@ function Settings(){
  const restoreBackup=()=>{if(confirm('Restore the validated previous settings backup? Current settings will be preserved locally, unsaved changes discarded, and any current turn cancelled.'))void task(async()=>{const c=await command<Config>('restore_settings_backup');setConfig(c);setSavedProfile(c.hotkey_profile);setSavedModel(c.embedding_model);setHealth(null);setReport(null);await refreshSession();setNotice('Settings backup restored. Restart the assistant if the shortcut profile changed.');})};
  useEffect(()=>{if((tab==='Diagnostics'||tab==='Performance')&&loaded)void task(refreshSession);},[tab,loaded]);
  const saveAndCheck=()=>task(async()=>{setHealth(null);await command('set_config',{config});setSavedProfile(config.hotkey_profile);setSavedModel(config.embedding_model);setReport(null);setHealth(await command<Diagnostics>('diagnostics'));setNotice('Settings saved and checked. AI services are not automatically downloaded.');});
- const add=()=>{const existing=sources.find(s=>s.name===name.trim());if(existing&&!confirm('Replace the existing source with the same name?'))return;void task(async()=>{setInspection(null);setReport(null);try{const count=await command<number>('ingest_source',{name:name.trim(),text,expectedRevision:existing?.revision??null});setNotice('Stored '+count+' chunks.');setName('');setText('');}finally{await refresh();}})};
- const remove=(source:KnowledgeSource)=>{if(confirm('Delete '+source.name+' and all its chunks?'))void task(async()=>{setInspection(null);setReport(null);try{await command('delete_source',{name:source.name,revision:source.revision});setNotice('Source deleted.');}finally{await refresh();}})};
- const reindex=(source:KnowledgeSource)=>{if(confirm('Re-index '+source.name+' using the saved embedding model '+savedModel+'? Existing indexed text will be retained.'))void task(async()=>{setInspection(null);setReport(null);try{const n=await command<number>('reindex_source',{name:source.name,revision:source.revision});setNotice('Re-indexed '+n+' chunks.');}finally{await refresh();}})};
+ const add=()=>{const existing=sources.find(s=>s.name===name.trim());if(existing&&!confirm('Replace the existing source with the same name?'))return;void task(async()=>{resetInspection();setReport(null);try{const count=await command<number>('ingest_source',{name:name.trim(),text,expectedRevision:existing?.revision??null});setNotice('Stored '+count+' chunks.');setName('');setText('');}finally{await refresh();}})};
+ const remove=(source:KnowledgeSource)=>{if(confirm('Delete '+source.name+' and all its chunks?'))void task(async()=>{resetInspection();setReport(null);try{await command('delete_source',{name:source.name,revision:source.revision});setNotice('Source deleted.');}finally{await refresh();}})};
+ const reindex=(source:KnowledgeSource)=>{if(confirm('Re-index '+source.name+' using the saved embedding model '+savedModel+'? Existing indexed text will be retained.'))void task(async()=>{resetInspection();setReport(null);try{const n=await command<number>('reindex_source',{name:source.name,revision:source.revision});setNotice('Re-indexed '+n+' chunks.');}finally{await refresh();}})};
  const inspect=(source:KnowledgeSource,offset:number)=>task(async()=>{
+   const request=++inspectionGeneration.current;
    setInspection(null);
    try{
      const page=sourceChunkPage(await command<unknown>('inspect_source_chunks',{name:source.name,revision:source.revision,offset}),source,offset);
+     if(request!==inspectionGeneration.current)return;
      if(!page)throw new Error('Source inspection changed or returned an invalid page; refresh sources and try again.');
      setInspection(page);
-   }catch(e){await refresh();throw e;}
+   }catch(e){if(request===inspectionGeneration.current){await refresh();throw e;}}
  });
  const changeInspectionPage=(offset:number)=>{
    if(!inspection)return;
@@ -183,11 +195,11 @@ function Settings(){
    if(source)void inspect(source,offset);
    else {setInspection(null);setError('Source changed; refresh sources and try again.');}
  };
- const closeInspection=()=>{setInspection(null);inspectionTrigger.current?.focus();inspectionTrigger.current=null;};
+ const closeInspection=()=>{resetInspection();inspectionTrigger.current?.focus();inspectionTrigger.current=null;};
  const search=()=>task(async()=>{setReport(null);setReport(await command<KnowledgeSearchReport>('search_knowledge_preview',{query:query.trim()}));});
  const field=(key:keyof Config,label:string,help:string)=><label className="field" key={key}><span>{label}</span><input disabled={busy||!loaded} value={String(config[key])} onChange={e=>set(key,e.target.value as never)}/><small>{help}</small></label>;
  const readiness=setupReadiness(config,health);
- return <main className="settings-window"><aside className="sidebar"><a className="skip-link" href="#settings-content" onClick={e=>{e.preventDefault();contentRef.current?.focus()}}>Skip to settings content</a><div className="settings-brand"><div className="sidebar-logo"><Icon name="wave" size={25}/></div><div><strong>Local Assistant</strong><small>SETTINGS · v{packageInfo.version}</small></div></div><nav aria-label="Settings sections">{['Setup','Config','Voice & hotkeys','Tools','Knowledge','Performance','Diagnostics'].map(t=><button key={t} disabled={busy||!loaded} className={t===tab?'active':''} aria-current={t===tab?'page':undefined} onClick={()=>{setInspection(null);inspectionTrigger.current=null;setTab(t);setHealth(null);setInventory(null);setNotice('');setError('')}}>{t}</button>)}</nav><div className="privacy-card"><Icon name="shield" size={22}/><strong>Local by design</strong><small>Models use loopback only. Sensitive tools require approval.</small></div>{!native&&<a href="/">Back to UI preview</a>}</aside>
+ return <main className="settings-window"><aside className="sidebar"><a className="skip-link" href="#settings-content" onClick={e=>{e.preventDefault();contentRef.current?.focus()}}>Skip to settings content</a><div className="settings-brand"><div className="sidebar-logo"><Icon name="wave" size={25}/></div><div><strong>Local Assistant</strong><small>SETTINGS · v{packageInfo.version}</small></div></div><nav aria-label="Settings sections">{['Setup','Config','Voice & hotkeys','Tools','Knowledge','Performance','Diagnostics'].map(t=><button key={t} disabled={busy||!loaded} className={t===tab?'active':''} aria-current={t===tab?'page':undefined} onClick={()=>{resetInspection();inspectionTrigger.current=null;setTab(t);setHealth(null);setInventory(null);setNotice('');setError('')}}>{t}</button>)}</nav><div className="privacy-card"><Icon name="shield" size={22}/><strong>Local by design</strong><small>Models use loopback only. Sensitive tools require approval.</small></div>{!native&&<a href="/">Back to UI preview</a>}</aside>
  <div className="settings-body"><section id="settings-content" ref={contentRef} tabIndex={-1} aria-labelledby="settings-title" className="settings-content"><header className="settings-header"><div><span className="eyebrow">PERSONALIZE YOUR ASSISTANT</span><h1 id="settings-title">{tab}</h1></div><span className="local-label"><span className="brand-dot"/>{native?'LOCAL':'PREVIEW'}</span></header>
  {tab==='Setup'&&<>
  <div className="setup-intro"><div className="setup-icon"><Icon name="wave" size={30}/></div><div><h2>Get your local assistant ready</h2><p>Connect the models already installed on this computer. Nothing is downloaded or sent to the cloud by these checks.</p></div></div>

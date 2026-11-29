@@ -78,7 +78,7 @@ On an isolated Windows test database, ingest several synthetic sources,
 including one with more than eight chunks and Unicode text. Stop Ollama
 and inspect only the chosen source; verify pagination, chunk labels,
 keyboard focus, compact DPI layout and no index mutation. Overlap may
-appear; no original document reconstruction is promised. Leave the tab,
+appear; no original document reconstruction is promised. Close/reopen Settings, leave the tab,
 refresh, re-index, replace and delete; confirm old text is no longer
 displayed. Verify no new payloads in the support ZIP. Record in WIN-022,
 the existing privacy and display scenarios; do not add or mark ledger

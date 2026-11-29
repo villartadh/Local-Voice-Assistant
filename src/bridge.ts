@@ -135,3 +135,8 @@ export async function subscribe(cb:(event:VoiceEvent)=>void){
  if(native)return listen<VoiceEvent>('voice-event',e=>cb(e.payload));
  emit=cb;return()=>{if(emit===cb)emit=()=>{}};
 }
+
+export async function subscribeInspectionReset(cb:()=>void){
+ if(native)return listen<void>('knowledge-inspection-reset',()=>cb());
+ return ()=>{};
+}
