@@ -88,3 +88,5 @@ export function setupReadiness(config:Config,health:Diagnostics|null) {
  ];
  return {checks,textReady:health?.ollama_reachable===true&&model(config.chat_model)==='available',voiceInputReady:file==='available',voiceOutputConfirmed:config.tts_enabled&&health?.tts_health_endpoint_ok===true};
 }
+
+export type RuntimeDiagnosticCounts={resets:number;completed:number;errors:number;warnings:number;approvals:number;audio_chunks:number};

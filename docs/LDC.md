@@ -31,3 +31,10 @@ Run `npm run ldc -- report` to generate a uniquely named HTML report under evide
 Open it locally in a browser. Expand sessions for per-gate details, version, revision and source state.
 No server, external assets, scripts, raw diagnostics, or automatic release promotion.
 This is a snapshot; regenerate it for refreshed results. Live runtime telemetry is separate future work.
+
+## Native runtime counters
+Settings → Diagnostics → Refresh runtime counts displays process-local, saturating counts of
+allowlisted event kinds. No payload, turn ID, raw error, transcript or audio is collected.
+Counters are event counts, not distinct successful turns or playback confirmation. They reset
+on restart, are not persisted, and are not included in the engineering support ZIP.
+The browser preview is explicitly simulated. Native compilation and physical UAT are separate.

@@ -65,6 +65,7 @@ export async function command<T=void>(name:string,args:Record<string,unknown>={}
  case 'send_text':previewRespond(String(args.text));break;
  case 'cancel_turn':case 'dismiss':case 'clear_history':reset();break;
  case 'settings':window.location.search='?settings=1';break;
+ case 'runtime_diagnostic_counts':value={resets:0,completed:0,errors:0,warnings:0,approvals:0,audio_chunks:0};break;
  case 'diagnostics':case 'scan_local_setup':{
  const demo=new URLSearchParams(window.location.search).has('demoModels');
  const draft=name==='scan_local_setup'?args.config as Config:config;

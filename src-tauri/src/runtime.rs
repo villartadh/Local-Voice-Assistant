@@ -1,4 +1,4 @@
-use crate::{audio, desktop};
+use crate::{audio, desktop, diagnostic_counts::DiagnosticCounts};
 use anyhow::{anyhow, bail, Context, Result};
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -92,6 +92,7 @@ struct Active {
 struct Engine(Arc<Shared>);
 struct Shared {
     config: Mutex<Config>,
+    diagnostic_counts: Mutex<DiagnosticCounts>,
     config_path: PathBuf,
     setup_required: AtomicBool,
     db_path: PathBuf,
@@ -113,6 +114,9 @@ struct Event {
     data: Value,
 }
 fn send(app: &AppHandle, id: u64, kind: &str, data: Value) {
+    if let Some(engine) = app.try_state::<Engine>() {
+        if let Ok(mut counts) = engine.0.diagnostic_counts.lock() { counts.record(kind); }
+    }
     let _ = app.emit_to(
         "main",
         "voice-event",
@@ -155,6 +159,7 @@ impl Engine {
         let hotkeys = HotkeyStatus::new(&config.hotkey_profile);
         Self(Arc::new(Shared {
             config: Mutex::new(config),
+            diagnostic_counts: Mutex::new(DiagnosticCounts::default()),
             config_path,
             setup_required: AtomicBool::new(setup_required),
             db_path,
@@ -684,6 +689,11 @@ async fn search_knowledge_preview(window: tauri::WebviewWindow, state: State<'_,
     voice_core::rag::search(&engine.0.db_path, &http, &engine.cfg(), &query).await.map_err(err)
 }
 #[tauri::command]
+fn runtime_diagnostic_counts(window: tauri::WebviewWindow, state: State<'_, Engine>) -> Result<DiagnosticCounts, String> {
+    knowledge_window(&window)?;
+    state.0.diagnostic_counts.lock().map(|c| c.clone()).map_err(|_| "Runtime diagnostics unavailable".into())
+}
+#[tauri::command]
 async fn diagnostics(state: State<'_, Engine>) -> Result<Value, String> {
     diagnostics_for_config(&state.cfg()).await
 }
@@ -901,6 +911,7 @@ pub fn run() {
             reindex_source,
             search_knowledge_preview,
             diagnostics,
+            runtime_diagnostic_counts,
             scan_local_setup,
             launch_windows_model_setup
         ])
