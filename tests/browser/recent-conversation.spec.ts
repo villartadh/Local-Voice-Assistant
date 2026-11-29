@@ -26,6 +26,9 @@ test('recent replies are explicit, ordered and hidden after dismiss',async({page
  await expect(recentRegion(page).locator('.assistant-message')).toHaveCount(2);
  await expect(page.getByRole('button',{name:'Current reply',exact:true})).toHaveAttribute('aria-pressed','true');
  await expect(page.getByText(/Text stays in memory until cleared or quit/)).toBeVisible();
+ const scrollRegion=page.getByRole('region',{name:'Recent replies scroll area'});
+ expect(await scrollRegion.evaluate(el=>el.clientHeight)).toBeGreaterThan(245);
+ await expect(page.getByRole('button',{name:'Hold to talk'})).toBeVisible();
  await page.screenshot({path:testInfo.outputPath('recent-conversation.png'),animations:'disabled'});
  await page.getByRole('button',{name:'Dismiss',exact:true}).click();
  await expect(page.getByText('How can I help?')).toBeVisible();
@@ -38,6 +41,10 @@ test('recent replies retain six completed pairs and clear without browser storag
  for(let i=0;i<7;i++)await complete(page,'Synthetic numbered question '+i);
  await openRecent(page).click();
  await expect(recentRegion(page).locator('.user-message p')).toHaveText([1,2,3,4,5,6].map(i=>'Synthetic numbered question '+i));
+ const scrollArea=page.getByRole('region',{name:'Recent replies scroll area'});
+ await scrollArea.focus();
+ await scrollArea.press('End');
+ await expect.poll(()=>scrollArea.evaluate(el=>el.scrollTop)).toBeGreaterThan(0);
  await page.getByRole('button',{name:'Clear conversation'}).click();
  await expect(page.getByText('How can I help?')).toBeVisible();
  await openRecent(page).click();

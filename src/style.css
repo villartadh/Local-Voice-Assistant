@@ -126,3 +126,13 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .recent-conversation,.recent-exchange{display:flex;flex-direction:column;gap:8px;min-width:0}
 .recent-hint{font-size:11px;line-height:1.45;color:var(--muted);margin:2px 0;overflow-wrap:anywhere}
 .recent-exchange+.recent-exchange{border-top:1px solid var(--line);padding-top:8px}
+/* Give explicit reading mode more space without removing push-to-talk. */
+.recent-open .orb-zone{flex-direction:row;justify-content:center;gap:10px}
+.recent-open .orb-halo{height:56px;width:64px}
+.recent-open .orb{height:48px;width:48px}
+.recent-open .orbit.first{width:53px;height:53px}
+.recent-open .orbit.second{width:56px;height:56px}
+.recent-open .wave{transform:scale(.65)}
+.recent-open .hint{display:none}
+.recent-open .messages:focus-visible{outline:2px solid #7bc2ff;outline-offset:-2px}
+@media (forced-colors:active){.recent-open .messages:focus-visible{outline-color:Highlight}}
