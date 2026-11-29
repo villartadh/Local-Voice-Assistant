@@ -59,12 +59,46 @@ export function runSession(profile, { parent = evidence, execute = command } = {
   writeFileSync(join(directory,'manifest.sha256'), digest(body) + '  manifest.json\n', { flag: 'wx' });
   return { directory, report };
 }
+const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
+const exactKeys = (value, keys) => value !== null && typeof value === 'object' &&
+  !Array.isArray(value) && Object.keys(value).sort().join(',') === keys.split(',').sort().join(',');
+const isoDate = value => typeof value === 'string' && Number.isFinite(Date.parse(value)) &&
+  new Date(value).toISOString() === value;
+export function validateManifest(report, session) {
+  if (!exactKeys(report, 'schema,session,started,finished,version,revision,clean_source,platform,architecture,profile,engineering,engineering_status,manual_uat,release_promotion,privacy')) return false;
+  if (report.schema !== 1 || !uuid.test(report.session) || report.session !== session ||
+      !isoDate(report.started) || !isoDate(report.finished) || report.finished < report.started ||
+      typeof report.version !== 'string' || !/^\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]+)?$/.test(report.version) ||
+      !(report.revision === null || /^[a-f0-9]{40}$/.test(report.revision)) ||
+      ![null,true,false].includes(report.clean_source) ||
+      !['win32','linux','darwin','aix','freebsd','openbsd','sunos','android'].includes(report.platform) ||
+      !['x64','arm64','ia32','arm','ppc64','s390x','riscv64','loong64'].includes(report.architecture) ||
+      report.manual_uat !== 'PENDING' || report.release_promotion !== 'NOT_PROMOTED' ||
+      report.privacy !== 'ALLOWLIST_ONLY' || !Object.hasOwn(profiles, report.profile) ||
+      !Array.isArray(report.engineering)) return false;
+  const expected = selectGates(report.profile);
+  if (report.engineering.length !== expected.length) return false;
+  const valid = report.engineering.every((gate, i) =>
+    exactKeys(gate, 'name,status,exit_code,reason,duration_ms') &&
+    gate.name === expected[i] && Number.isSafeInteger(gate.duration_ms) && gate.duration_ms >= 0 &&
+    (gate.exit_code === null || Number.isSafeInteger(gate.exit_code)) &&
+    (gate.status === 'PASS' ? gate.exit_code === 0 && gate.reason === 'OK' :
+      gate.status === 'FAIL' && ['TIMEOUT','UNAVAILABLE','EXECUTION_ERROR','INTERRUPTED','NONZERO_EXIT'].includes(gate.reason) &&
+      (gate.reason !== 'NONZERO_EXIT' || gate.exit_code !== 0)));
+  return valid && report.engineering_status === (report.engineering.every(gate => gate.status === 'PASS') ? 'PASS' : 'FAIL');
+}
 export function verifySession(directory) {
-  const files = readdirSync(directory).sort();
-  if (files.join(',') !== 'manifest.json,manifest.sha256') return false;
-  if (files.some(name => !lstatSync(join(directory,name)).isFile())) return false;
-  const body = readFileSync(join(directory,'manifest.json'));
-  return readFileSync(join(directory,'manifest.sha256'),'utf8') === digest(body) + '  manifest.json\n';
+  try {
+    if (!lstatSync(directory).isDirectory()) return false;
+    const files = readdirSync(directory).sort();
+    if (files.join(',') !== 'manifest.json,manifest.sha256') return false;
+    if (files.some(name => !lstatSync(join(directory,name)).isFile())) return false;
+    if (lstatSync(join(directory,'manifest.json')).size > 65536 ||
+        lstatSync(join(directory,'manifest.sha256')).size !== 80) return false;
+    const body = readFileSync(join(directory,'manifest.json'));
+    return readFileSync(join(directory,'manifest.sha256'),'utf8') === digest(body) + '  manifest.json\n' &&
+      validateManifest(JSON.parse(body.toString('utf8')), directory.split(/[/\\]/).filter(Boolean).at(-1));
+  } catch { return false; }
 }
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
@@ -75,7 +109,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       console.log('Session:', directory);
       process.exitCode = report.engineering_status === 'PASS' ? 0 : 1;
     } else if (action === 'verify') {
-      if (!/^[a-f0-9-]{36}$/.test(value)) throw new Error('Invalid session ID');
+      if (!uuid.test(value)) throw new Error('Invalid session ID');
       const valid = verifySession(join(evidence,value));
       console.log(valid ? 'Evidence checksum PASS' : 'Evidence checksum FAIL');
       process.exitCode = valid ? 0 : 1;
