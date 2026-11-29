@@ -1,8 +1,10 @@
 import { spawnSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdirSync, readFileSync, writeFileSync, readdirSync, lstatSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { writeReport } from './ldc-report.mjs';
+import { archiveSession, listSessions, readVerifiedSession, validId } from './ldc-archive.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const evidence = join(root, 'evidence', 'sessions');
@@ -60,11 +62,7 @@ export function runSession(profile, { parent = evidence, execute = command } = {
   return { directory, report };
 }
 export function verifySession(directory) {
-  const files = readdirSync(directory).sort();
-  if (files.join(',') !== 'manifest.json,manifest.sha256') return false;
-  if (files.some(name => !lstatSync(join(directory,name)).isFile())) return false;
-  const body = readFileSync(join(directory,'manifest.json'));
-  return readFileSync(join(directory,'manifest.sha256'),'utf8') === digest(body) + '  manifest.json\n';
+  try { readVerifiedSession(directory); return true; } catch { return false; }
 }
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
@@ -75,10 +73,25 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       console.log('Session:', directory);
       process.exitCode = report.engineering_status === 'PASS' ? 0 : 1;
     } else if (action === 'verify') {
-      if (!/^[a-f0-9-]{36}$/.test(value)) throw new Error('Invalid session ID');
+      if (!validId(value)) throw new Error('Invalid session ID');
       const valid = verifySession(join(evidence,value));
       console.log(valid ? 'Evidence checksum PASS' : 'Evidence checksum FAIL');
       process.exitCode = valid ? 0 : 1;
+    } else if (action === 'report') {
+      console.log('Diagnostic report:',writeReport(evidence,join(root,'evidence','reports')));
+    } else if (action === 'list') {
+      console.table(listSessions(evidence));
+    } else if (action === 'inspect' || action === 'archive') {
+      if (!validId(value)) throw new Error('Invalid session ID');
+      const directory = join(evidence,value);
+      if (action === 'inspect') {
+        const m = readVerifiedSession(directory);
+        console.table(m.engineering);
+        console.log('Engineering:',m.engineering_status,'Manual UAT:',m.manual_uat,'Release:',m.release_promotion);
+      } else {
+        const result = archiveSession(directory,join(root,'evidence','support'));
+        console.log('Support ZIP:',result.output,'SHA-256:',result.sha256);
+      }
     } else throw new Error('Unknown action');
   } catch (error) {
     console.error('LDC operation failed:', error.code ?? 'INVALID_OR_INCOMPLETE_SESSION');

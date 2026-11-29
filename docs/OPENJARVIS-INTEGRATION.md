@@ -21,4 +21,4 @@ No cryptocurrency mining, cloud model fallback, PostHog, third-party skill impor
 Implement each increment independently with local tests, Windows/Linux hosted CI and LDC evidence. Preserve protected main integration and candidate artifacts. Real Windows installation, microphone, local model latency and actual voice quality remain physical UAT. No stable promotion until accepted.
  
 ## Current reconciliation
-PR #17 already implements strict manifest validation and support archives; PR #18 independently hardens manifest validation. Compare their exact heads and CI, retain the stronger checks, avoid merging conflicting or duplicated implementations, and document the resolution in HANDOFF. Neither PR constitutes physical acceptance.
+PR #18 merged at 782e40e. PR #17 reconciled both test suites at 2650e6a, passed run 46241945829, and merged at 5828875. PR #20 added the offline graphical monitor and merged at 5511cd0. None constitutes physical acceptance.
