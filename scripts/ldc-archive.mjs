@@ -6,10 +6,10 @@ const hash = data => createHash('sha256').update(data).digest('hex');
 export const validId = value => typeof value === 'string' && /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(value);
 const exact = (value, keys) => value !== null && typeof value === 'object' && !Array.isArray(value) && Object.keys(value).length === keys.length && keys.every(key => Object.hasOwn(value,key));
 const profiles = { targeted: ['frontend_unit'], core: ['frontend_unit','frontend_build','rust_core'], full: ['frontend_unit','frontend_build','rust_core','browser_preview','native_desktop'] };
-const timestamp = value => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value) && Number.isFinite(Date.parse(value));
+const timestamp = value => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value) && Number.isFinite(Date.parse(value)) && new Date(value).toISOString() === value;
 export function validateManifest(m) {
   if (!exact(m,['schema','session','started','finished','version','revision','clean_source','platform','architecture','profile','engineering','engineering_status','manual_uat','release_promotion','privacy'])) return false;
-  if (m.schema !== 1 || !validId(m.session) || !timestamp(m.started) || !timestamp(m.finished) ||
+  if (m.schema !== 1 || !validId(m.session) || !timestamp(m.started) || !timestamp(m.finished) || m.finished < m.started ||
       typeof m.version !== 'string' || !/^\d+\.\d+\.\d+$/.test(m.version) ||
       !(m.revision === null || (typeof m.revision === 'string' && /^[a-f0-9]{40}$/.test(m.revision))) ||
       ![true,false,null].includes(m.clean_source) || !['win32','linux','darwin'].includes(m.platform) ||
@@ -21,7 +21,7 @@ export function validateManifest(m) {
     exact(g,['name','status','exit_code','reason','duration_ms']) && g.name === names[i] &&
     ['PASS','FAIL'].includes(g.status) && (g.exit_code === null || Number.isSafeInteger(g.exit_code)) &&
     ['OK','TIMEOUT','UNAVAILABLE','EXECUTION_ERROR','INTERRUPTED','NONZERO_EXIT'].includes(g.reason) &&
-    (g.status === 'PASS' ? g.exit_code === 0 && g.reason === 'OK' : g.reason !== 'OK') &&
+    (g.status === 'PASS' ? g.exit_code === 0 && g.reason === 'OK' : g.reason !== 'OK' && (g.reason !== 'NONZERO_EXIT' || g.exit_code !== 0)) &&
     Number.isSafeInteger(g.duration_ms) && g.duration_ms >= 0)) return false;
   return m.engineering_status === (m.engineering.every(g => g.status === 'PASS') ? 'PASS' : 'FAIL');
 }

@@ -23,3 +23,5 @@ runtime session events and signed/protected baseline manifests remain future LDC
 - `npm run ldc -- archive SESSION_UUID`: create a non-overwriting ZIP under evidence/support, with printed SHA-256.
 - ZIP contains only canonical manifest.json and manifest.sha256; no arbitrary paths, raw logs, transcripts, settings, models, or screenshots.
 - Strict schema validation rejects unexpected fields even when their checksum is valid. A checksum is not a signature or proof of CI authenticity.
+
+PR #18 acceptance-boundary regression cases are retained in the consolidated implementation.
