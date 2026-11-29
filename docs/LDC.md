@@ -1,4 +1,4 @@
-# Local Development Companion — v0.10.0
+# Local Development Companion — v0.11.0
 This Windows-first adapter follows the shared LDC distinction between engineering gates and manual UAT. Develop is the active integration branch. Main is a frozen historical checkpoint, not an accepted baseline.
 
 ## Runtime (Settings → Diagnostics)
@@ -24,3 +24,8 @@ The native gate now binds the prior package pin and synthetic cross-version
 upgrade/rollback checks into the candidate smoke manifest. No fixture DB,
 backup, settings, or personal evidence is uploaded. The manual UAT ledger
 remains blank and independent of this gate. See [rehearsal](UPGRADE-REHEARSAL.md).
+
+The v0.11 Word import browser tests use synthetic files only. The preview
+runs in the webview, no new native capability or runtime diagnostic data
+is introduced. The existing LDC evidence, privacy and gate contracts
+remain unchanged.

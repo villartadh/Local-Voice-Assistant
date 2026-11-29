@@ -1,8 +1,14 @@
-# Windows cross-version rehearsal — v0.10.0 (engineering only)
+# Windows cross-version rehearsal — v0.10+ (engineering only)
 
-The native Windows job uses the exact independently verified prior v0.9.0
-PR package from [run 46195286181](https://github.com/villartadh/Local-Voice-Assistant/actions/runs/46195286181),
-whose tree matches the merged v0.9 development checkpoint. The versioned
+The native Windows job uses the exact independently verified prior PR
+package whose tree matches its merged development checkpoint.
+
+| Candidate | Prior fixture | Run | Artifact expiry (UTC) |
+|---|---|---|---|
+| v0.10.0 | v0.9.0 | [46195286181](https://github.com/villartadh/Local-Voice-Assistant/actions/runs/46195286181) | 2027-02-26T22:10:17Z |
+| v0.11.0 | v0.10.0 | [46199329247](https://github.com/villartadh/Local-Voice-Assistant/actions/runs/46199329247) | 2027-02-26T22:59:06Z |
+
+The versioned
 `scripts/prior-candidates.json` pin includes the manifest, source tree,
 checkout, run, installer and installed executable identity. The package is
 unsigned and not an accepted baseline.
@@ -40,7 +46,7 @@ does not exercise model inference, actual backup restoration, user data,
 a physical Windows 11 device or an automatic rollback scheduler.
 
 ## Pin availability
-The fixture artifacts expire 2027-02-26T22:10:17Z. CI fails closed if a
+The fixture artifacts have finite retention (see table). CI fails closed if a
 download is unavailable or any hash/identity differs. Do not bypass the
 test or use an unreviewed latest artifact. To extend availability, obtain
 an owner-approved durable copy of the exact verified prior package and

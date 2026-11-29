@@ -5,24 +5,23 @@
 - Canonical repository: https://github.com/villartadh/Local-Voice-Assistant (public).
 - Operating reference: [Project Handoff and Continuation Playbook v1.0](https://chatgpt.com/space/page_81715760d6148191b146cb71cd9950df).
 - Scope: authorized reversible engineering and development integration. Real device/data acceptance and release promotion require explicit owner authorization.
-- Last checkpoint: 2026-11-29T06:57:30+08:00; verify live refs and runs at resume.
+- Last checkpoint: 2026-11-29T07:57:49+08:00; verify live refs and runs at resume.
 - Instructions: [AGENTS.md](AGENTS.md), [G0–G7](docs/GATES.md), [release/recovery](docs/RELEASE.md).
-- Milestone: v0.10.0 synthetic Windows upgrade/rollback rehearsal candidate, NOT PROMOTED.
+- Milestone: v0.11.0 local Word knowledge import candidate, NOT PROMOTED.
 
 ## Source of truth
 - Accepted baseline: **NONE**. The historical main commit
   `71b97e063bd6b9253cb3e888af050e645e84f1b7` (v0.5.0) is frozen, **not accepted**.
-- Integration: `develop`; v0.9.0 PR #10 merged at
-  `9de52a59f1ff726b3d2970ac141dfc61bb21103d` with tree
-  `be7effede881b1dcb57b63286561fabb63e08ead`, matching PR run
-  [46195286181](https://github.com/villartadh/Local-Voice-Assistant/actions/runs/46195286181)
-  (5/5 PASS; all ZIPs, 11 smoke checks, 37 blank UAT cases and screenshots verified).
-  Integrated push [46198705691](https://github.com/villartadh/Local-Voice-Assistant/actions/runs/46198705691)
-  4/5 PASS at checkpoint, native Windows in progress. Reconcile final artifacts.
-  [Checkpoint](docs/checkpoints/2026-11-29-v0.9-integrated.md).
-- Candidate branch: `feat/windows-upgrade-rehearsal` based on exact v0.9
-  integrated source; resolve live PR head/base and gate before merging.
-- Local start commit `14f0f11c29e9c6defd7295c10d7b0b8fda68a9ac` matches
+- Integration: `develop`; v0.10.0 PR #11 merged at
+  `aacb15dde23461a361b0fea729293220d58410f9` with tree
+  `f8f9f2faf59f4f01a9d8621fce2c1d49ad4e8ce6`, matching PR run
+  [46199329247](https://github.com/villartadh/Local-Voice-Assistant/actions/runs/46199329247)
+  (5/5 PASS; all ZIPs, 18 native smoke checks, blank 37-case ledger, screenshots verified).
+  Integrated push [46203553923](https://github.com/villartadh/Local-Voice-Assistant/actions/runs/46203553923)
+  started; reconcile final artifacts. [Checkpoint](docs/checkpoints/2026-11-29-v0.10-integrated.md).
+- Candidate branch: `feat/local-docx-import` based on exact v0.10 integrated
+  source; resolve live PR head/base and gate before merging.
+- Local start commit `e495977c4c3d5f60551fe43a8cfe4baa28caafaa` matches
   integrated remote tree. Connector commit IDs may differ; verify tree.
 - Protected behavior: local loopback AI, explicit sensitive-tool consent,
   bounded transient audio/screen/diagnostics, cancellation, ordered speech,
@@ -62,33 +61,36 @@
   reinstall preservation fixtures. PR #10 integrated, no acceptance/release.
 - v0.10.0: adds exact prior package pin, hosted direct upgrade and
   uninstall/reinstall rollback with a populated synthetic knowledge fixture,
-  backup checksum, binary identity and observed startup checks. Native gate
-  still required; no real device or actual data touched.
+  backup checksum, binary identity and observed startup checks. PR #11
+  integrated; all 18 native smoke checks PASS. Real device/data untouched.
+- v0.11.0: local bounded Word DOCX main-body text extraction, editable draft
+  review and explicit ingestion. No document rendering or external links
+  resolved. Portable ZIP, CRC and UTF-8 tests PASS; hosted UI gate required.
 - Playbook migration: dedicated develop, standardized handoff, gate mapping,
   candidate manifest/checksum generation and rollback policy.
 - [Prior handoff and detailed history](docs/handoff-history/2026-11-29-pre-alignment.md).
   [Verified CI and artifact ledger](docs/checkpoints/2026-11-29-v0.6-v0.7.md).
 
 ## Outstanding work
-1. Reconcile final v0.9 integrated push and v0.10 exact head/base CI on
-   `feat/windows-upgrade-rehearsal`. Verify prior artifact pin, 18 smoke
-   checks, installer/manifest/ledger SHA-256, synthetic upgrade and rollback
-   evidence. The prior fixture expires 2027-02-26; do not skip the gate or
-   substitute unreviewed bytes. A later version needs its own reviewed pin.
+1. Reconcile final v0.10 integrated push and v0.11 exact head/base CI on
+   `feat/local-docx-import`. Verify 33 browser scenarios, new document
+   preview screenshot, 18 native smoke checks and blank 37-case ledger.
+   Previous v0.10 fixture pin expires 2027-02-26; never bypass or substitute.
 2. **Completed:** [active ruleset #28307741](https://github.com/villartadh/Local-Voice-Assistant/rules/28307741)
    protects main/develop; PRs and all five required checks, no force pushes
    or deletion, no bypass. Exact-base/head review remains mandatory.
 3. [Pilot preparation](docs/PILOT.md): physical Windows 11, real models,
    native DPI, microphone, hotkeys, privacy/performance, actual upgrade and
    rollback remain G7 PENDING HUMAN. No test results invented.
-4. PDF/DOCX import and multilingual refinement are later optional milestones.
+4. PDF/OCR, legacy DOC and multilingual refinement remain deferred.
 
 ## Gate ledger
-Verified v0.9 PR and v0.8 integrated candidate evidence:
-[checkpoint](docs/checkpoints/2026-11-29-v0.9-integrated.md).
-v0.10 local: 40 JS tests PASS, TypeScript/Vite build PASS; actual v0.9
-prior package verified offline; portable SQLite fixture regression PASS.
-Rust/native PowerShell unavailable locally; full hosted gate required.
+Verified v0.10 PR and v0.9 integrated candidate evidence:
+[checkpoint](docs/checkpoints/2026-11-29-v0.10-integrated.md).
+v0.11 local: 47 JS tests PASS, TypeScript/Vite build PASS; prior package
+verified offline; real Office-compatible synthetic ZIP extraction verified.
+Browser tests discovered but local Chromium launcher lacks the executable.
+Rust/native PowerShell unavailable locally; fresh hosted gate required.
 Browser display and synthetic runner evidence do not substitute for G7.
 G7: PENDING HUMAN. [Gate definitions and commands](docs/GATES.md).
 Local targeted: `npm test && npm run build`; developer full:
@@ -112,12 +114,11 @@ Use exact candidate SHA and executable SHA-256; individual scenario records requ
   durable verified archive and owner approval.
 
 ## Resume here
-1. Resolve live PR for `feat/windows-upgrade-rehearsal` into develop; verify
-   exact parent/head/tree and each of five required jobs.
-2. Verify prior package pin and all eighteen native smoke checks, including
-   populated synthetic cross-version upgrade and rollback; independently
-   download and compare installer/manifest/smoke/blank ledger, inspect
-   screenshots. Diagnose failures and retest; never waive the test for expiry.
+1. Resolve live PR for `feat/local-docx-import` into develop; verify
+   exact parent/head/tree and all five required jobs.
+2. Check 33 browser scenarios, including 6 local document import workflows,
+   screenshot review, 18 smoke checks, exact prior pin and candidate package
+   SHA-256. Verify blank 37-case ledger; diagnose failures and retest.
 3. Merge into develop only on fresh exact evidence; verify integrated commit
-   and post-merge gate. Real Windows 11 pilot and release still require owner
-   authorization, actual UAT and durable approved archive.
+   and post-merge gate. Physical Windows 11 pilot and production promotion
+   require owner authorization, actual UAT and durable approved archive.

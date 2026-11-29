@@ -45,6 +45,15 @@ backup-copy verification and startup liveness are required. Rollback uses
 uninstall/reinstall, not an assumed in-place downgrade. Actual backup restore,
 physical UAT and release remain separate. [Rehearsal details](UPGRADE-REHEARSAL.md).
 
+## v0.11 local Word import extension
+Add seven portable document parser regressions and six actual Chromium
+knowledge workflows (33 browser scenarios total): local preview, Unicode,
+table text, explicit indexing, malformed/over-budget files, draft
+preservation, unsupported XML declarations, escaped markup and UTF-8
+compatibility. The existing 18 native installer smoke checks remain; the
+versioned prior fixture advances to the exact verified v0.10 package.
+Physical WebView2 extraction/model ingestion remain WIN-022 UAT.
+
 ## Developer evidence
 Use `node scripts/gate.mjs --profile frontend|core|browser|native|full` (one
 profile per invocation). This is a local aid, not a replacement for Windows
@@ -61,4 +70,5 @@ Use the checkpoint ledger for actual run/PR/artifact IDs and results.
 - [v0.7 integrated exact-tree and candidate evidence](checkpoints/2026-11-29-v0.7-integrated.md)
 - [v0.8 integrated exact-source checkpoint](checkpoints/2026-11-29-v0.8-integrated.md)
 - [v0.9 integrated exact-source checkpoint](checkpoints/2026-11-29-v0.9-integrated.md)
+- [v0.10 integrated exact-source checkpoint](checkpoints/2026-11-29-v0.10-integrated.md)
 - [UAT](UAT.md) remains PENDING HUMAN; no baseline accepted.

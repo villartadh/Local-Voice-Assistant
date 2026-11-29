@@ -1,5 +1,5 @@
 # Local Voice Assistant
-**v0.10.0 · Engineering candidate · Windows 11 x64 priority · NOT production accepted**
+**v0.11.0 · Engineering candidate · Windows 11 x64 priority · NOT production accepted**
 
 A privacy-first local desktop voice assistant built with Tauri 2, Rust, React 19, whisper-rs, cpal, Ollama, and an OpenAI-compatible local Chatterbox TTS endpoint.
 
@@ -69,7 +69,7 @@ Settings → Voice & hotkeys can refresh and choose a system-default or uniquely
 
 ## Knowledge base (v0.5.0)
 - Install the configured local embedding model, e.g. `ollama pull nomic-embed-text`, and save Settings → Config.
-- Settings → Knowledge: paste text or select UTF-8 text (.txt, .md, .csv, .json). Limits: 1 MB, 2,048 chunks/source, 4,096 total chunks. PDF/DOCX parsing is deferred.
+- Settings → Knowledge: paste text or select UTF-8 text (.txt, .md, .csv, .json) or a Word .docx file. Word archives are limited to 10 MB; local main-body extraction is previewed as editable text before you select Add to knowledge. Extracted text limit 1 MB, 2,048 chunks/source, 4,096 total chunks. [Supported Word features and safety](docs/DOCUMENT-IMPORT.md). PDF/OCR and legacy DOC are deferred.
 - Run Test knowledge search to inspect up to five matches and cosine similarity (not confidence). An AI turn can display retrieved source + chunk references; these are search matches, not proof that the answer is correct.
 - Model tags, dimensions, and Ollama-reported model digests must match. Legacy sources and incompatible models are skipped rather than blended. Re-index explicitly from existing stored chunks after model changes or migration; source text is preserved. Failed replacement/re-index leaves the existing source intact. Stale revisions cannot replace/delete a source.
 - Database migration is additive to the original chunks table. Back up your local database before upgrading or rolling back; older candidates do not enforce new digest checks. Indexed text and vectors are local plaintext. Delete removes rows with SQLite secure deletion enabled, not a guarantee of forensic erasure or backup removal.
@@ -110,13 +110,24 @@ eighteen-check gate fails closed if the prior package expires or differs.
 No real-device data, actual model, backup restore or UAT is implied.
 See [upgrade rehearsal](docs/UPGRADE-REHEARSAL.md).
 
+## Local Word knowledge import (v0.11.0)
+Choose a DOCX file in Settings → Knowledge. Only the main Word body is
+extracted locally into editable text; paragraphs, Unicode, tabs and table
+cell text are retained, not document layout. No external relationships,
+embedded objects, images, macros or other document parts are processed.
+The parser limits ZIP entries, decompressed size, CRC, XML structure and
+final UTF-8 length. A failed import leaves the existing draft and all
+indexed sources unchanged. Review the text and explicitly add it.
+See [document import](docs/DOCUMENT-IMPORT.md).
+
 ## Windows installer candidate
-[v0.9.0 PR gate](https://github.com/villartadh/Local-Voice-Assistant/actions/runs/46195286181)
-passed all five jobs; PR #10 merged into develop after independent
-artifact verification. [Checkpoint](docs/checkpoints/2026-11-29-v0.9-integrated.md).
-The v0.10 candidate requires a fresh full gate and exact-source
-verification. Installers are unsigned and require separately installed local
-models. No accepted baseline or release exists.
+[v0.10.0 PR gate](https://github.com/villartadh/Local-Voice-Assistant/actions/runs/46199329247)
+passed all five jobs; PR #11 merged into develop after independent
+artifact verification. [Checkpoint](docs/checkpoints/2026-11-29-v0.10-integrated.md).
+The v0.11 candidate requires a fresh full gate and exact-source
+verification, including the pinned v0.10 upgrade fixture. Installers are
+unsigned and require separately installed local models. No accepted
+baseline or release exists.
 
 ## Development continuity
 Use `develop` for verified development PRs; the historical `main` is frozen pending an owner-approved release. See [AGENTS.md](AGENTS.md), the [handoff](HANDOFF.md), [G0–G7 gates](docs/GATES.md), and [release/recovery policy](docs/RELEASE.md).
@@ -124,7 +135,7 @@ Use `develop` for verified development PRs; the historical `main` is frozen pend
 ## Limits
 - Full model weights, native installer and model services are not bundled in source.
 - Native OS interaction needs microphone permission, supported desktop session and documented local models. Shortcut registration logs a failure if it conflicts with another app.
-- Two configurable hotkey profiles are supported, with restart required; arbitrary custom key mappings are not supported yet. Automatic service startup, measured hardware benchmarks, PDF/DOCX ingestion, persistent conversation history and complete LDC session/archive integration remain roadmap items.
+- Two configurable hotkey profiles are supported, with restart required; arbitrary custom key mappings are not supported yet. Automatic service startup, measured hardware benchmarks, PDF/OCR and legacy DOC ingestion, persistent conversation history and complete LDC session/archive integration remain roadmap items.
 - Whisper recognition of Filipino/Cebuano and Chatterbox non-English TTS are model-dependent; Nano is English-only.
 - A model may misunderstand or hallucinate. Confirm sensitive actions, especially browsing. Do not add private data unless you trust the local services.
 - RAG sources are plaintext in the local SQLite database, not encrypted. The application does not record raw audio or write screen images to persistent user data.

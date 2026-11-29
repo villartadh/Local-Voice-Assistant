@@ -1,4 +1,4 @@
-# Windows 11 pilot preparation (v0.10.0 — NOT PROMOTED)
+# Windows 11 pilot preparation (v0.11.0 — NOT PROMOTED)
 
 The pilot is **not yet accepted or released**. Follow the exact candidate
 checkpoint, [gate contract](GATES.md), [release policy](RELEASE.md) and
