@@ -10,7 +10,7 @@ A privacy-first local desktop voice assistant built with Tauri 2, Rust, React 19
 - Settings for model path, chat/embedding/vision models, local endpoints, voice, separate recognition and reply languages, prompt and tool permissions.
 - Tool execution: time, knowledge search, clipboard, visible apps, primary-screen vision and HTTP(S) URL opening. Sensitive tools default off and request one-time approval. Browser access requires a separate opt-in.
 - Local SQLite knowledge management: UTF-8 text ingestion, revision-checked replacement/deletion, model-fingerprint validation, re-indexing, search preview and retrieved source references.
-- Memory is short-lived (last six completed text turns) and clears on restart or Clear conversation.
+- Memory is short-lived (last six completed text exchanges). **Recent replies** explicitly displays these exchanges; dismissing the orb or starting a new turn returns to the current reply. Clear conversation clears the retained context and visible reply. Quit/restart removes in-process history. There is no disk history or automatic export.
 - Loopback-only service endpoints, no network access from model code except configured local HTTP servers. Opening an approved external website is a separate opt-in.
 - Diagnostics, unit tests, local mock API integration, preview workflow tests, and Windows installer CI including automated clean install, first-run native window, and silent uninstall checks on a disposable Windows runner.
 

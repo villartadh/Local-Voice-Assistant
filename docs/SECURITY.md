@@ -33,3 +33,17 @@ clauses are added, never arbitrary language instructions from the settings
 field. Tool consent, knowledge citation rules and loopback-only services
 are unchanged. No transcript or language preference is added to the
 structural diagnostics export. No language-specific cloud service is used.
+
+
+### Recent conversation (v0.13)
+The retained model context is already limited to six completed pairs.
+The new main-window command returns only bounded user and final assistant
+text and a current turn ID, never raw tool messages, tool calls, images,
+source metadata or audio. Answers themselves may contain sensitive details:
+the user must explicitly open the view. New turns, cancel, dismiss and clear
+close it; a stale IPC snapshot is discarded. Clear invalidates the active
+turn and clears context under the same lock ordering as turn commit.
+No new persistence, clipboard/export action, logging, or network access
+is introduced. Clear/quit is logical deletion, not a guarantee against
+OS paging, crash dumps, memory recovery or copies retained by a local model
+server. Keep the desktop private while reading conversation text.

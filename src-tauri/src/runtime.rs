@@ -665,8 +665,8 @@ impl Engine {
             let mut history = self.0.history.lock().unwrap();
             history.push(Message::text("user", text));
             history.push(Message::text("assistant", answer.content));
-            if history.len() > 12 {
-                let excess = history.len() - 12;
+            if history.len() > voice_core::RECENT_EXCHANGE_LIMIT * 2 {
+                let excess = history.len() - voice_core::RECENT_EXCHANGE_LIMIT * 2;
                 history.drain(..excess);
             }
         }
@@ -801,8 +801,26 @@ fn settings(app: AppHandle) {
 }
 #[tauri::command]
 fn clear_history(app: AppHandle, state: State<'_, Engine>) {
-    state.invalidate(&app, false);
+    // The same active -> history lock order as completed-turn commit and
+    // snapshot prevents a newly started turn from seeing pre-clear context.
+    let mut active = state.0.active.lock().unwrap();
+    let id = state.reset_locked(&mut active);
     state.0.history.lock().unwrap().clear();
+    send(&app, id, "reset", json!(null));
+}
+#[derive(Serialize)]
+struct RecentConversation {
+    turn: u64,
+    exchanges: Vec<voice_core::RecentExchange>,
+}
+#[tauri::command]
+fn get_recent_conversation(window: tauri::WebviewWindow, state: State<'_, Engine>) -> Result<RecentConversation, String> {
+    if window.label() != "main" {
+        return Err("Recent conversation is available only in the assistant window".into());
+    }
+    let active = state.0.active.lock().unwrap();
+    let history = state.0.history.lock().unwrap();
+    Ok(RecentConversation { turn: active.id, exchanges: voice_core::recent_exchanges(&history) })
 }
 #[tauri::command]
 fn approve(window: tauri::WebviewWindow, state: State<'_, Engine>, turn: u64, nonce: u64, allow: bool) -> Result<(), String> {
@@ -1099,6 +1117,7 @@ pub fn run() {
             dismiss,
             settings,
             clear_history,
+            get_recent_conversation,
             approve,
             list_sources,
             delete_source,

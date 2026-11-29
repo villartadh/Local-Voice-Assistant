@@ -63,6 +63,16 @@ Whisper guidance and TTS limitations. Existing 18 native smoke checks,
 37-case blank ledger and pinned prior candidate verification remain.
 Actual language adherence, recognition and pronunciation remain G7.
 
+## v0.13 recent conversation extension
+Add two core projection regressions, three JS transport-boundary regressions
+and three browser workflows (38 total): explicit recent reply view, order,
+six-pair retention, dismiss/reset, clear, canceled approval exclusion,
+compact keyboard scroll and absence of browser storage. Inspect the new
+synthetic recent-conversation screenshot and existing scaling screenshots.
+Native command is main-window-only and returns a turn-bound text projection,
+not raw messages or tool outputs. Preserve all 18 native installer checks
+and the blank 37-case ledger; physical WebView2 and privacy UAT remain G7.
+
 ## Developer evidence
 Use `node scripts/gate.mjs --profile frontend|core|browser|native|full` (one
 profile per invocation). This is a local aid, not a replacement for Windows
@@ -81,4 +91,5 @@ Use the checkpoint ledger for actual run/PR/artifact IDs and results.
 - [v0.9 integrated exact-source checkpoint](checkpoints/2026-11-29-v0.9-integrated.md)
 - [v0.10 integrated exact-source checkpoint](checkpoints/2026-11-29-v0.10-integrated.md)
 - [v0.11 integrated exact-source checkpoint](checkpoints/2026-11-29-v0.11-integrated.md)
+- [v0.12 integrated exact-source checkpoint](checkpoints/2026-11-29-v0.12-integrated.md)
 - [UAT](UAT.md) remains PENDING HUMAN; no baseline accepted.

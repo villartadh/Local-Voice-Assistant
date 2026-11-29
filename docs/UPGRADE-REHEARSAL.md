@@ -8,6 +8,7 @@ package whose tree matches its merged development checkpoint.
 | v0.10.0 | v0.9.0 | [46195286181](https://github.com/villartadh/Local-Voice-Assistant/actions/runs/46195286181) | 2027-02-26T22:10:17Z |
 | v0.11.0 | v0.10.0 | [46199329247](https://github.com/villartadh/Local-Voice-Assistant/actions/runs/46199329247) | 2027-02-26T22:59:06Z |
 | v0.12.0 | v0.11.0 | [46204488500](https://github.com/villartadh/Local-Voice-Assistant/actions/runs/46204488500) | 2027-02-27T00:02:55Z |
+| v0.13.0 | v0.12.0 | [46206838307](https://github.com/villartadh/Local-Voice-Assistant/actions/runs/46206838307) | 2027-02-27T00:32:00Z |
 
 The versioned
 `scripts/prior-candidates.json` pin includes the manifest, source tree,

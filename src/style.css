@@ -120,3 +120,9 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
  .wave i{background:ButtonText}
  button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:2px solid Highlight}
 }
+
+/* Explicit, in-memory recent conversation; keep the existing scroll region. */
+.conversation-actions{display:flex;align-items:center;gap:4px;flex-wrap:wrap;justify-content:flex-end}
+.recent-conversation,.recent-exchange{display:flex;flex-direction:column;gap:8px;min-width:0}
+.recent-hint{font-size:11px;line-height:1.45;color:var(--muted);margin:2px 0;overflow-wrap:anywhere}
+.recent-exchange+.recent-exchange{border-top:1px solid var(--line);padding-top:8px}

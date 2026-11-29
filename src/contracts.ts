@@ -54,6 +54,23 @@ export const defaultConfig:Config={
  system_prompt:'You are a helpful private local voice assistant. Give concise spoken answers.',
  tools:{current_time:true,search_knowledge:true,read_clipboard:false,take_screenshot:false,open_url:false,running_apps:false},allow_browser:false
 };
+export const RECENT_EXCHANGE_LIMIT=6;
+export type RecentExchange={user:string;assistant:string};
+export type RecentConversation={turn:number;exchanges:RecentExchange[]};
+// An explicit snapshot belongs only to the currently visible turn. Reject
+// malformed/oversized or stale data rather than showing an old private reply.
+export function recentConversationSnapshot(value:unknown,currentTurn:number):RecentConversation|null {
+ if(typeof value!=='object'||value===null)return null;
+ const candidate=value as Partial<RecentConversation>;
+ if(!Number.isSafeInteger(candidate.turn)||candidate.turn!==currentTurn||!Array.isArray(candidate.exchanges)||candidate.exchanges.length>RECENT_EXCHANGE_LIMIT)return null;
+ const encoder=new TextEncoder();
+ const exchanges:RecentExchange[]=[];
+ for(const pair of candidate.exchanges){
+  if(!pair||typeof pair.user!=='string'||typeof pair.assistant!=='string'||!pair.user.trim()||!pair.assistant.trim()||encoder.encode(pair.user).length>12000||encoder.encode(pair.assistant).length>32000)return null;
+  exchanges.push({user:pair.user,assistant:pair.assistant});
+ }
+ return {turn:currentTurn,exchanges};
+}
 export type Phase='idle'|'starting'|'listening'|'processing'|'thinking'|'speaking'|'error';
 export type Turn={id:number;phase:Phase;user:string;answer:string;error:string;warning:string;tool:string;toolOutcome:ToolOutcome|null;knowledgeRefs:KnowledgeRef[];approval:Approval|null;done:boolean};
 export const emptyTurn=(id=0):Turn=>({id,phase:'idle',user:'',answer:'',error:'',warning:'',tool:'',toolOutcome:null,knowledgeRefs:[],approval:null,done:false});

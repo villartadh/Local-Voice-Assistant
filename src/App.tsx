@@ -1,7 +1,7 @@
 import {useEffect,useRef,useState,type FormEvent} from 'react';
 import packageInfo from '../package.json';
 import {native,command,subscribe} from './bridge';
-import {applyEvent,emptyTurn,defaultConfig,replyLanguages,recognitionHint,setupReadiness,selectableLocalModels,hotkeyProfiles,microphoneStatus,knowledgeCompatibility,diagnosticAdvice,diagnosticEventLabel,performanceProfiles,durationLabel,type SessionReport,type KnowledgeSearchReport,type InputDevices,type HotkeyStatus,type LocalSetup,type Config,type KnowledgeSource,type Diagnostics,type VoiceEvent} from './contracts';
+import {applyEvent,emptyTurn,defaultConfig,recentConversationSnapshot,type RecentConversation,replyLanguages,recognitionHint,setupReadiness,selectableLocalModels,hotkeyProfiles,microphoneStatus,knowledgeCompatibility,diagnosticAdvice,diagnosticEventLabel,performanceProfiles,durationLabel,type SessionReport,type KnowledgeSearchReport,type InputDevices,type HotkeyStatus,type LocalSetup,type Config,type KnowledgeSource,type Diagnostics,type VoiceEvent} from './contracts';
 import {OrderedAudio} from './player';
 import {readKnowledgeFile} from './documentImport';
 const labels={idle:'Ready to listen',starting:'Opening microphone…',listening:'Listening…',processing:'Transcribing…',thinking:'Thinking…',speaking:'Speaking…',error:'Needs attention'};
@@ -24,6 +24,22 @@ function Orb(){
  const [message,setMessage]=useState('');
  const [uiError,setUiError]=useState('');
  const [historyOpen,setHistoryOpen]=useState(true);
+ const [recent,setRecent]=useState<RecentConversation|null>(null);
+ const [recentBusy,setRecentBusy]=useState(false);
+ const recentRequest=useRef(0);
+ const closeRecent=()=>{recentRequest.current++;setRecent(null);setRecentBusy(false);};
+ const showRecent=async()=>{
+   if(recent){closeRecent();return;}
+   const request=++recentRequest.current,turnId=current.current;
+   setRecentBusy(true);setUiError('');
+   try{
+     const snapshot=recentConversationSnapshot(await command<unknown>('get_recent_conversation'),turnId);
+     if(request!==recentRequest.current||turnId!==current.current)return;
+     if(!snapshot)throw new Error('Recent conversation changed; try again.');
+     setRecent(snapshot);setHistoryOpen(true);
+   }catch(e){if(request===recentRequest.current&&turnId===current.current)setUiError(String(e));}
+   finally{if(request===recentRequest.current)setRecentBusy(false);}
+ };
  const [hotkeys,setHotkeys]=useState<HotkeyStatus|null>(null);
  const [approvalBusy,setApprovalBusy]=useState(false);
  const denyButton=useRef<HTMLButtonElement>(null);
@@ -61,7 +77,7 @@ function Orb(){
    let cleanup:(()=>void)|undefined;let disposed=false;
    const onEvent=(e:VoiceEvent)=>{
       if(e.turn<current.current)return;
-      if(e.turn>current.current||e.kind==='reset'){current.current=e.turn;player.current?.reset(e.turn);setUiError('');submittedApproval.current=null;setApprovalBusy(false);}
+      if(e.turn>current.current||e.kind==='reset'){closeRecent();current.current=e.turn;player.current?.reset(e.turn);setUiError('');submittedApproval.current=null;setApprovalBusy(false);}
       if(e.kind==='approval'){submittedApproval.current=null;setApprovalBusy(false);}
       if(e.kind==='done'){const count=(e.data as {audio_chunks?:number}|null)?.audio_chunks??0;player.current?.finishInput(e.turn,count);}
       if(e.kind==='audio'){const data=e.data as {index:number;wav:string};if(player.current?.enqueue(e.turn,data.index,data.wav)==='limited')setUiError('Audio queue limit reached. Text remains available.');}
@@ -89,16 +105,17 @@ function Orb(){
  const phase=speaking?'speaking':turn.phase;
  return <main className={'orb-shell '+(!native?'preview-shell':'')}>
    <div className={'assistant-panel'+(turn.approval?' has-approval':'')}>
-     <header className="topbar"><div className="brand"><span className="brand-dot"/><span>Local Assistant</span></div><span className="local-label"><Icon name="shield" size={13}/> {native?'ON DEVICE':'UI PREVIEW'}</span><button aria-label="Settings" className="icon-button" onClick={()=>call('settings')}><Icon name="settings"/></button><button aria-label="Dismiss" className="icon-button" onClick={()=>call('dismiss')}><Icon name="close"/></button></header>
+     <header className="topbar"><div className="brand"><span className="brand-dot"/><span>Local Assistant</span></div><span className="local-label"><Icon name="shield" size={13}/> {native?'ON DEVICE':'UI PREVIEW'}</span><button aria-label="Settings" className="icon-button" onClick={()=>call('settings')}><Icon name="settings"/></button><button aria-label="Dismiss" className="icon-button" onClick={()=>{closeRecent();void call('dismiss')}}><Icon name="close"/></button></header>
      {!native&&<div className="preview-label">Interface preview — no microphone or AI services connected.</div>}
      <section className="conversation" aria-label="Conversation" aria-live="polite">
-       <div className="conversation-heading"><span>Conversation</span><button className="subtle" aria-expanded={historyOpen} aria-controls="conversation-messages" onClick={()=>setHistoryOpen(x=>!x)}>{historyOpen?'Collapse':'Expand'}</button></div>
-       <div id="conversation-messages" className="messages" hidden={!historyOpen}>
+       <div className="conversation-heading"><span>Conversation</span><div className="conversation-actions"><button className="subtle" aria-pressed={recent!==null} disabled={recentBusy||speaking||!['idle','error'].includes(turn.phase)||!!turn.approval} onClick={()=>void showRecent()}>{recent?'Current reply':recentBusy?'Loading…':'Recent replies'}</button><button className="subtle" aria-expanded={historyOpen} aria-controls="conversation-messages" onClick={()=>setHistoryOpen(x=>!x)}>{historyOpen?'Collapse':'Expand'}</button></div></div>
+       <div id="conversation-messages" className="messages" hidden={!historyOpen} tabIndex={recent&&historyOpen?0:undefined} aria-label={recent?"Recent replies scroll area":undefined}>
+         {recent?<div className="recent-conversation" aria-label="Recent completed exchanges"><p className="recent-hint">Up to six completed exchanges from this session. Text stays in memory until cleared or quit; answers may include sensitive details.</p>{recent.exchanges.length===0?<p className="recent-hint">No completed exchanges yet.</p>:recent.exchanges.map((exchange,i)=><div key={i} className="recent-exchange"><div className="message user-message"><span>You</span><p>{exchange.user}</p></div><div className="message assistant-message"><span>Assistant</span><p>{exchange.assistant}</p></div></div>)}</div>:<>
          {!turn.user&&!turn.answer&&<div className="empty-chat"><span className="small-wave"><Icon name="wave" size={24}/></span><h2>How can I help?</h2><p>Hold the microphone or your global shortcut and speak naturally.</p></div>}
          {turn.user&&<div className="message user-message"><span>You</span><p>{turn.user}</p></div>}
          {turn.answer&&<div className="message assistant-message"><span>Assistant</span><p>{turn.answer}</p></div>}
          {turn.tool&&<div className="tool-label">Using {turn.tool.replaceAll('_',' ')}…</div>}{turn.toolOutcome&&<div className="tool-label" aria-live="polite">{tools.find(t=>t[0]===turn.toolOutcome!.name)?.[1]||'Unknown tool'}: {turn.toolOutcome.status==='completed'?'Completed':'Not completed'}</div>}
-         {turn.knowledgeRefs.length>0&&<div className="retrieved"><strong>Retrieved sources</strong><small>Search matches, not proof of answer accuracy.</small>{turn.knowledgeRefs.map(r=><div key={JSON.stringify([r.source,r.chunk])}>{r.source} · chunk {r.chunk} · {(r.score*100).toFixed(0)}% similarity</div>)}</div>}
+         {turn.knowledgeRefs.length>0&&<div className="retrieved"><strong>Retrieved sources</strong><small>Search matches, not proof of answer accuracy.</small>{turn.knowledgeRefs.map(r=><div key={JSON.stringify([r.source,r.chunk])}>{r.source} · chunk {r.chunk} · {(r.score*100).toFixed(0)}% similarity</div>)}</div>}</>}
        </div>
      </section>
      {turn.approval&&<div role="dialog" aria-label="Approve local action" aria-describedby="approval-detail approval-expiry" className="approval" onKeyDown={e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();void vote(false)}}}><strong>Permission required</strong><div className="approval-body" role="region" tabIndex={0} aria-label="Action details"><p id="approval-detail">{turn.approval.description}</p><small id="approval-expiry">Approval applies to this action only. It expires after 60 seconds.</small></div><div className="actions"><button ref={denyButton} disabled={approvalBusy} onClick={()=>void vote(false)}>Deny</button><button disabled={approvalBusy} className="primary" onClick={()=>void vote(true)}>Allow once</button></div></div>}
@@ -109,7 +126,7 @@ function Orb(){
        {phase!=='idle'&&<button className="stop-button" onClick={()=>call('cancel_turn')}><Icon name="stop" size={13}/> Stop</button>}
      </div>
      <form className="input-bar" onSubmit={submit}><input ref={messageInput} aria-label="Type a message" placeholder="Or type a message…" value={message} onChange={e=>setMessage(e.target.value)}/><button aria-label="Send message" disabled={!message.trim()} className="send-button"><Icon name="send"/></button></form>
-     <div className="footer"><button className="subtle" onClick={()=>call('clear_history')}>Clear conversation</button><span>v{packageInfo.version}</span></div>
+     <div className="footer"><button className="subtle" onClick={()=>{closeRecent();void call('clear_history')}}>Clear conversation</button><span>v{packageInfo.version}</span></div>
    </div>
  </main>
 }
