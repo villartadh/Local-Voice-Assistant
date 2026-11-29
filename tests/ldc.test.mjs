@@ -34,6 +34,32 @@ test('isolated privacy-safe evidence, checksums, and independent UAT gate', () =
   } finally { rmSync(parent,{recursive:true,force:true}); }
 });
 
+import { createHash } from 'node:crypto';
+import { archiveSession, listSessions, makeSupportZip, validateManifest } from '../scripts/ldc-archive.mjs';
+test('support archive exports only canonical verified evidence and never overwrites', () => {
+  const parent = mkdtempSync(join(tmpdir(),'voice-ldc-archive-'));
+  try {
+    const a = runSession('targeted',{parent,execute:()=>({status:0,stdout:'do not export'})});
+    assert.equal(validateManifest(a.report),true);
+    assert.equal(listSessions(parent)[0].status,'PASS');
+    const archive = archiveSession(a.directory,join(parent,'support'));
+    const bytes = readFileSync(archive.output);
+    assert.equal(bytes.readUInt32LE(0),0x04034b50);
+    assert.equal(bytes.readUInt32LE(bytes.length-22),0x06054b50);
+    assert.equal(bytes.readUInt16LE(bytes.length-12),2);
+    assert.equal(archive.sha256,createHash('sha256').update(bytes).digest('hex'));
+    assert.doesNotMatch(bytes.toString(),/do not export/);
+    assert.throws(()=>archiveSession(a.directory,join(parent,'support')), {code:'EEXIST'});
+    assert.throws(()=>makeSupportZip({...a.report, transcript:'private'}),/UNSAFE_MANIFEST/);
+    const forged = JSON.stringify({...a.report,transcript:'private'});
+    writeFileSync(join(a.directory,'manifest.json'),forged);
+    writeFileSync(join(a.directory,'manifest.sha256'),createHash('sha256').update(forged).digest('hex')+'  manifest.json\n');
+    assert.equal(verifySession(a.directory),false);
+    assert.equal(listSessions(parent)[0].status,'INVALID_OR_INCOMPLETE');
+    assert.throws(()=>archiveSession(a.directory,join(parent,'other')),/UNSAFE_MANIFEST/);
+  } finally { rmSync(parent,{recursive:true,force:true}); }
+});
+
 test('rehashed false acceptance, extra private fields, wrong session and missing files fail closed', async () => {
   const { createHash } = await import('node:crypto');
   const parent = mkdtempSync(join(tmpdir(),'voice-ldc-'));
