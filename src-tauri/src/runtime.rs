@@ -190,6 +190,9 @@ fn show_settings(app: &AppHandle) {
                 }
             }
         }
+        if matches!(w.is_visible(), Ok(false)) {
+            let _ = app.emit_to("settings", "knowledge-inspection-reset", ());
+        }
         let _ = w.show();
         let _ = w.set_focus();
     }
@@ -841,6 +844,11 @@ fn list_sources(window: tauri::WebviewWindow, state: State<'_, Engine>) -> Resul
     voice_core::rag::sources(&state.0.db_path).map_err(err)
 }
 #[tauri::command]
+fn inspect_source_chunks(window: tauri::WebviewWindow, state: State<'_, Engine>, name: String, revision: i64, offset: usize) -> Result<voice_core::rag::SourceChunkPage, String> {
+    knowledge_window(&window)?;
+    voice_core::rag::source_chunks(&state.0.db_path, &name, revision, offset).map_err(err)
+}
+#[tauri::command]
 fn delete_source(window: tauri::WebviewWindow, state: State<'_, Engine>, name: String, revision: i64) -> Result<usize, String> {
     knowledge_window(&window)?;
     voice_core::rag::delete(&state.0.db_path, &name, revision).map_err(err)
@@ -1097,6 +1105,9 @@ pub fn run() {
                         .state::<Engine>()
                         .invalidate(window.app_handle(), true);
                 } else {
+                    // Settings is hidden rather than destroyed. Clear the
+                    // explicit private-text snapshot before the next show.
+                    let _ = window.app_handle().emit_to("settings", "knowledge-inspection-reset", ());
                     let _ = window.hide();
                 }
             }
@@ -1120,6 +1131,7 @@ pub fn run() {
             get_recent_conversation,
             approve,
             list_sources,
+            inspect_source_chunks,
             delete_source,
             ingest_source,
             reindex_source,

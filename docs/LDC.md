@@ -1,4 +1,4 @@
-# Local Development Companion — v0.13.0
+# Local Development Companion — v0.14.0
 This Windows-first adapter follows the shared LDC distinction between engineering gates and manual UAT. Develop is the active integration branch. Main is a frozen historical checkpoint, not an accepted baseline.
 
 ## Runtime (Settings → Diagnostics)
@@ -38,3 +38,7 @@ is not inferred from prompt construction or preview tests.
 The v0.13 recent replies view is a separate explicit in-memory UI projection,
 not diagnostic data. It adds no text, transcript history, screenshots, raw
 tool output or history export to the structural journal or support archive.
+
+The explicit v0.14 stored-chunk inspector does not add text, source names,
+vectors or read events to diagnostics or support archives. Local test
+fixtures are synthetic; no private database is processed in CI.

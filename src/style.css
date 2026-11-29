@@ -136,3 +136,12 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .recent-open .hint{display:none}
 .recent-open .messages:focus-visible{outline:2px solid #7bc2ff;outline-offset:-2px}
 @media (forced-colors:active){.recent-open .messages:focus-visible{outline-color:Highlight}}
+/* Local source inspection: explicit, bounded text review in the existing settings scroll area. */
+.inspection-heading,.inspection-pager{display:flex;align-items:center;gap:8px;justify-content:space-between;flex-wrap:wrap}
+.inspection-heading h2{min-width:0;overflow-wrap:anywhere;scroll-margin-top:12px}
+.inspection-heading h2:focus-visible{outline:2px solid #7bc2ff;outline-offset:3px}
+.inspection-pager span{color:var(--muted);font-size:12px}
+.stored-chunk{margin-top:8px;padding:10px;border:1px solid var(--line);border-radius:10px;overflow-wrap:anywhere;min-width:0}
+.stored-chunk strong{font-size:12px;color:var(--muted)}
+.stored-chunk p{white-space:pre-wrap;font-size:13px;margin-top:4px}
+@media (forced-colors:active){.inspection-heading h2:focus-visible{outline-color:Highlight}}

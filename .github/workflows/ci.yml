@@ -63,14 +63,14 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - run: npm ci
       - run: npm run build
-      # Exact previously verified v0.11 candidate, not the latest artifact.
+      # Exact previously verified v0.13 candidate, not the latest artifact.
       # The offline verifier checks the manifest, EXE, smoke and immutable
       # source identity against scripts/prior-candidates.json before execution.
       - name: Download exact pinned prior artifacts
         uses: actions/download-artifact@v4
         with:
-          artifact-ids: '15288711319,15288332948,15288258249'
-          run-id: '46206838307'
+          artifact-ids: '15288769841,15288879117,15289112314'
+          run-id: '46209213344'
           github-token: ${{ github.token }}
           merge-multiple: true
           path: ${{ runner.temp }}/voice-prior-candidate

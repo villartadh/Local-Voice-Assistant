@@ -335,3 +335,51 @@ async fn pilot_backup_restore_rehearsal_preserves_original_and_knowledge() {
         assert_eq!(&std::fs::read(archive.join(name)).unwrap(), bytes);
     }
 }
+
+#[test]
+fn source_inspection_is_read_only_bounded_and_revision_checked() {
+    let db = test_db();
+    assert!(rag::source_chunks(&db.0, "Missing", 1, 0).is_err());
+    assert!(!db.0.exists());
+    assert!(rag::sources(&db.0).unwrap().is_empty());
+    {
+        let conn = rusqlite::Connection::open(&db.0).unwrap();
+        for i in 0..10 {
+            conn.execute("INSERT INTO chunks VALUES (?1,?2,'local','synthetic ' || ?2,'[1,0]')", rusqlite::params!["Notes",i]).unwrap();
+        }
+        conn.execute("INSERT INTO chunks VALUES ('Other',0,'local','other secret','[1,0]')", []).unwrap();
+    }
+    let sources = rag::sources(&db.0).unwrap();
+    let revision = sources.iter().find(|s| s.name=="Notes").unwrap().revision;
+    let before = std::fs::read(&db.0).unwrap();
+    let first = rag::source_chunks(&db.0,"Notes",revision,0).unwrap();
+    let second = rag::source_chunks(&db.0,"Notes",revision,8).unwrap();
+    assert_eq!((first.total,first.offset,first.chunks.len()),(10,0,8));
+    assert_eq!((second.total,second.offset,second.chunks.len()),(10,8,2));
+    assert_eq!(second.chunks[0].chunk,9);
+    assert_eq!(second.chunks[0].text,"synthetic 8");
+    assert!(first.chunks.iter().all(|c| c.text.starts_with("synthetic")));
+    let serialized = serde_json::to_value(&first).unwrap();
+    assert_eq!(serialized.as_object().unwrap().len(),5);
+    assert_eq!(serialized["chunks"][0].as_object().unwrap().len(),2);
+    for offset in [1,16,2048,usize::MAX] {
+        assert!(rag::source_chunks(&db.0,"Notes",revision,offset).is_err());
+    }
+    assert!(rag::source_chunks(&db.0,"Other",revision,0).is_err());
+    assert!(rag::source_chunks(&db.0,"Notes",revision+100,0).is_err());
+    assert_eq!(before,std::fs::read(&db.0).unwrap());
+    rag::delete(&db.0,"Notes",revision).unwrap();
+    assert!(rag::source_chunks(&db.0,"Notes",revision,0).is_err());
+}
+#[test]
+fn source_inspection_rejects_corrupt_oversize_or_noncontiguous_rows() {
+    let db = test_db();
+    rag::sources(&db.0).unwrap();
+    for (name,ordinal,text) in [("Gap",1,"normal".to_owned()),("Oversize",0,"🦜".repeat(513)),("Null",0,"a\0b".to_owned()),("Empty",0," ".to_owned())] {
+        let conn=rusqlite::Connection::open(&db.0).unwrap();
+        conn.execute("INSERT INTO chunks VALUES (?1,?2,'local',?3,'[]')",rusqlite::params![name,ordinal,text]).unwrap();
+    }
+    for source in rag::sources(&db.0).unwrap(){
+        assert!(rag::source_chunks(&db.0,&source.name,source.revision,0).is_err());
+    }
+}

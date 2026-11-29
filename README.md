@@ -9,7 +9,7 @@ A privacy-first local desktop voice assistant built with Tauri 2, Rust, React 19
 - CPU-native Whisper STT, local Ollama chat/tool planning, sentence-based TTS streaming and an ordered cancellable audio queue.
 - Settings for model path, chat/embedding/vision models, local endpoints, voice, separate recognition and reply languages, prompt and tool permissions.
 - Tool execution: time, knowledge search, clipboard, visible apps, primary-screen vision and HTTP(S) URL opening. Sensitive tools default off and request one-time approval. Browser access requires a separate opt-in.
-- Local SQLite knowledge management: UTF-8 text ingestion, revision-checked replacement/deletion, model-fingerprint validation, re-indexing, search preview and retrieved source references.
+- Local SQLite knowledge management: UTF-8 text ingestion, revision-checked replacement/deletion, model-fingerprint validation, re-indexing, explicit read-only stored-chunk inspection, search preview and retrieved source references.
 - Memory is short-lived (last six completed text exchanges). **Recent replies** explicitly displays these exchanges; dismissing the orb or starting a new turn returns to the current reply. Clear conversation clears the retained context and visible reply. Quit/restart removes in-process history. There is no disk history or automatic export.
 - Loopback-only service endpoints, no network access from model code except configured local HTTP servers. Opening an approved external website is a separate opt-in.
 - Diagnostics, unit tests, local mock API integration, preview workflow tests, and Windows installer CI including automated clean install, first-run native window, and silent uninstall checks on a disposable Windows runner.
@@ -70,6 +70,7 @@ Settings → Voice & hotkeys can refresh and choose a system-default or uniquely
 ## Knowledge base (v0.5.0)
 - Install the configured local embedding model, e.g. `ollama pull nomic-embed-text`, and save Settings → Config.
 - Settings → Knowledge: paste text or select UTF-8 text (.txt, .md, .csv, .json) or a Word .docx file. Word archives are limited to 10 MB; local main-body extraction is previewed as editable text before you select Add to knowledge. Extracted text limit 1 MB, 2,048 chunks/source, 4,096 total chunks. [Supported Word features and safety](docs/DOCUMENT-IMPORT.md). PDF/OCR and legacy DOC are deferred.
+- Select Inspect chunks for a source to read its stored text in eight-chunk pages without Ollama or any write to the index. This is an index snapshot, not a reconstruction of the original file. Refresh, replacement, deletion, re-indexing, leaving the tab and hiding Settings close the view.
 - Run Test knowledge search to inspect up to five matches and cosine similarity (not confidence). An AI turn can display retrieved source + chunk references; these are search matches, not proof that the answer is correct.
 - Model tags, dimensions, and Ollama-reported model digests must match. Legacy sources and incompatible models are skipped rather than blended. Re-index explicitly from existing stored chunks after model changes or migration; source text is preserved. Failed replacement/re-index leaves the existing source intact. Stale revisions cannot replace/delete a source.
 - Database migration is additive to the original chunks table. Back up your local database before upgrading or rolling back; older candidates do not enforce new digest checks. Indexed text and vectors are local plaintext. Delete removes rows with SQLite secure deletion enabled, not a guarantee of forensic erasure or backup removal.
@@ -121,13 +122,12 @@ indexed sources unchanged. Review the text and explicitly add it.
 See [document import](docs/DOCUMENT-IMPORT.md).
 
 ## Windows installer candidate
-[v0.10.0 PR gate](https://github.com/villartadh/Local-Voice-Assistant/actions/runs/46199329247)
-passed all five jobs; PR #11 merged into develop after independent
-artifact verification. [Checkpoint](docs/checkpoints/2026-11-29-v0.10-integrated.md).
-The v0.11 candidate requires a fresh full gate and exact-source
-verification, including the pinned v0.10 upgrade fixture. Installers are
-unsigned and require separately installed local models. No accepted
-baseline or release exists.
+[v0.13.0 PR gate](https://github.com/villartadh/Local-Voice-Assistant/actions/runs/46209213344)
+passed all five jobs; PR #14 integrated into develop after exact-tree and
+artifact verification. [Checkpoint](docs/checkpoints/2026-11-29-v0.13-integrated.md).
+The v0.14 candidate requires a fresh full gate including the exact v0.13
+upgrade fixture. Installers are unsigned and require separately installed
+local models. No accepted baseline or release exists.
 
 ## Development continuity
 Use `develop` for verified development PRs; the historical `main` is frozen pending an owner-approved release. See [AGENTS.md](AGENTS.md), the [handoff](HANDOFF.md), [G0–G7 gates](docs/GATES.md), and [release/recovery policy](docs/RELEASE.md).
