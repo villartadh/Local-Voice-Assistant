@@ -1,4 +1,4 @@
-# Local Development Companion — v0.11.0
+# Local Development Companion — v0.12.0
 This Windows-first adapter follows the shared LDC distinction between engineering gates and manual UAT. Develop is the active integration branch. Main is a frozen historical checkpoint, not an accepted baseline.
 
 ## Runtime (Settings → Diagnostics)
@@ -29,3 +29,8 @@ The v0.11 Word import browser tests use synthetic files only. The preview
 runs in the webview, no new native capability or runtime diagnostic data
 is introduced. The existing LDC evidence, privacy and gate contracts
 remain unchanged.
+
+The v0.12 reply-language preference adds no diagnostic payload, capture,
+capabilities or telemetry. Local settings retain the existing backup
+contract; browser fixtures remain synthetic. Human speech/model adherence
+is not inferred from prompt construction or preview tests.

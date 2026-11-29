@@ -1,6 +1,20 @@
 export type Config = {
- whisper_model:string;language:string;microphone_name:string;hotkey_profile:string;performance_profile:string;ollama_url:string;chat_model:string;embedding_model:string;vision_model:string;
+ whisper_model:string;language:string;reply_language:string;microphone_name:string;hotkey_profile:string;performance_profile:string;ollama_url:string;chat_model:string;embedding_model:string;vision_model:string;
  tts_url:string;voice:string;tts_enabled:boolean;system_prompt:string;tools:Record<string,boolean>;allow_browser:boolean;
+}
+export const replyLanguages=[
+ {id:'model_default',label:'Model default (unchanged)'},
+ {id:'match_input',label:'Match my input language'},
+ {id:'en',label:'English'},
+ {id:'fil',label:'Filipino / Tagalog'},
+ {id:'ceb',label:'Cebuano / Bisaya'}
+] as const;
+export function isReplyLanguage(value:unknown):boolean {
+ return replyLanguages.some(language=>language.id===value);
+}
+export function recognitionHint(model:string):string {
+ const englishOnly=/\.en(?:-[^/\\]+)?\.bin$/i.test(model);
+ return englishOnly?'This filename suggests an English-only Whisper model. Choose a multilingual GGML model for Filipino; for Cebuano try multilingual Auto-detect or typed input.':'Use a multilingual GGML model for Filipino. Cebuano recognition is best effort with Auto-detect or typed input; no dedicated Cebuano recognition mode.';
 }
 export type KnowledgeSource={name:string;chunks:number;model:string;revision:number;model_digest:string;dimensions:number;indexed_bytes:number};
 export type KnowledgeRef={source:string;chunk:number;score:number};
@@ -35,7 +49,7 @@ export type VoiceEvent={turn:number;kind:string;data:unknown};
 export type Approval={nonce:number;tool:string;description:string};
 export type ToolOutcome={name:string;status:'completed'|'not_completed'};
 export const defaultConfig:Config={
- whisper_model:'',language:'auto',microphone_name:'',hotkey_profile:'ctrl-alt-z-x',performance_profile:'balanced',ollama_url:'http://127.0.0.1:11434',chat_model:'qwen3:4b',embedding_model:'nomic-embed-text',
+ whisper_model:'',language:'auto',reply_language:'model_default',microphone_name:'',hotkey_profile:'ctrl-alt-z-x',performance_profile:'balanced',ollama_url:'http://127.0.0.1:11434',chat_model:'qwen3:4b',embedding_model:'nomic-embed-text',
  vision_model:'llava',tts_url:'http://127.0.0.1:8000',voice:'default',tts_enabled:true,
  system_prompt:'You are a helpful private local voice assistant. Give concise spoken answers.',
  tools:{current_time:true,search_knowledge:true,read_clipboard:false,take_screenshot:false,open_url:false,running_apps:false},allow_browser:false
