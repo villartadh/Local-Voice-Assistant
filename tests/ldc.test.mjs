@@ -1,0 +1,35 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { runSession, verifySession, classify, selectGates } from '../scripts/ldc.mjs';
+test('gate profiles are fixed and unknown operations rejected', () => {
+  assert.deepEqual(selectGates('targeted'), ['frontend_unit']);
+  assert.equal(selectGates('full').length, 5);
+  assert.throws(() => selectGates('constructor'));
+});
+test('missing tools, signals, timeouts and nonzero exits fail closed', () => {
+  for (const result of [{status:1},{status:null,signal:'SIGTERM'},{status:null,error:{code:'ENOENT'}},{status:0,error:{code:'ETIMEDOUT'}}]) assert.equal(classify(result).status,'FAIL');
+  assert.equal(classify({status:0}).status,'PASS');
+});
+test('isolated privacy-safe evidence, checksums, and independent UAT gate', () => {
+  const parent = mkdtempSync(join(tmpdir(),'voice-ldc-'));
+  try {
+    const execute = () => ({status:0,stdout:'private transcript and credential',stderr:'secret device path'});
+    const a = runSession('targeted',{parent,execute});
+    const b = runSession('targeted',{parent,execute});
+    assert.notEqual(a.directory,b.directory);
+    assert.equal(a.report.manual_uat,'PENDING');
+    assert.equal(a.report.release_promotion,'NOT_PROMOTED');
+    assert.equal(a.report.engineering_status,'PASS');
+    assert.equal(verifySession(a.directory),true);
+    assert.doesNotMatch(readFileSync(join(a.directory,'manifest.json'),'utf8'),/private transcript|credential|secret device/);
+    writeFileSync(join(a.directory,'manifest.json'),'tampered');
+    assert.equal(verifySession(a.directory),false);
+    writeFileSync(join(b.directory,'extra.txt'),'private');
+    assert.equal(verifySession(b.directory),false);
+    const c = runSession('targeted',{parent,execute:()=>({status:1})});
+    assert.equal(c.report.engineering_status,'FAIL');
+  } finally { rmSync(parent,{recursive:true,force:true}); }
+});
