@@ -88,3 +88,25 @@ test('rehashed false acceptance, extra private fields, wrong session and missing
     assert.equal(verifySession(directory),false);
   } finally { rmSync(parent,{recursive:true,force:true}); }
 });
+
+import { renderReport, writeReport } from '../scripts/ldc-report.mjs';
+test('offline diagnostic report shows verified results and excludes invalid content',()=>{
+  const parent=mkdtempSync(join(tmpdir(),'voice-ldc-report-'));
+  try {
+    assert.match(renderReport(join(parent,'missing')),/No sessions found/);
+    const pass=runSession('targeted',{parent,execute:()=>({status:0,stdout:'SECRET_AUDIO'})});
+    runSession('targeted',{parent,execute:()=>({status:1})});
+    const invalid=runSession('targeted',{parent,execute:()=>({status:0})});
+    writeFileSync(join(invalid.directory,'manifest.json'),'<script>SECRET_PAYLOAD</script>');
+    const html=renderReport(parent);
+    assert.match(html,/Interface regression tests/);
+    assert.match(html,/Test failed/);
+    assert.match(html,/Invalid or incomplete/);
+    assert.match(html,/Physical UAT<strong>Pending/);
+    assert.doesNotMatch(html,/SECRET_AUDIO|SECRET_PAYLOAD|<script/i);
+    const a=writeReport(parent,join(parent,'reports'));
+    const b=writeReport(parent,join(parent,'reports'));
+    assert.notEqual(a,b);
+    assert.match(readFileSync(a,'utf8'),/Diagnostic monitor/);
+  } finally {rmSync(parent,{recursive:true,force:true});}
+});

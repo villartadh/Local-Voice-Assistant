@@ -25,3 +25,9 @@ runtime session events and signed/protected baseline manifests remain future LDC
 - Strict schema validation rejects unexpected fields even when their checksum is valid. A checksum is not a signature or proof of CI authenticity.
 
 PR #18 acceptance-boundary regression cases are retained in the consolidated implementation.
+
+## Offline graphical diagnostic monitor
+Run `npm run ldc -- report` to generate a uniquely named HTML report under evidence/reports.
+Open it locally in a browser. Expand sessions for per-gate details, version, revision and source state.
+No server, external assets, scripts, raw diagnostics, or automatic release promotion.
+This is a snapshot; regenerate it for refreshed results. Live runtime telemetry is separate future work.
