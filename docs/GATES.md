@@ -73,6 +73,16 @@ Native command is main-window-only and returns a turn-bound text projection,
 not raw messages or tool outputs. Preserve all 18 native installer checks
 and the blank 37-case ledger; physical WebView2 and privacy UAT remain G7.
 
+## v0.14 indexed source inspection extension
+Add two core SQLite source-inspection regressions (read-only transaction,
+byte-preserving reads, exact revision, bounded pages and corrupt rows), three
+JS projection/chunking regressions and two actual browser workflows (40 total).
+Review the synthetic source-inspection screenshot, draft preservation,
+pagination and privacy/no-network assertions. The native command is
+Settings-only; no AI call, vectors, original file or source writes.
+The 18 native smoke checks and 37-case blank ledger remain; pin verified
+v0.13 package. Physical Windows WebView2 and private-text handling remain G7.
+
 ## Developer evidence
 Use `node scripts/gate.mjs --profile frontend|core|browser|native|full` (one
 profile per invocation). This is a local aid, not a replacement for Windows
@@ -92,4 +102,5 @@ Use the checkpoint ledger for actual run/PR/artifact IDs and results.
 - [v0.10 integrated exact-source checkpoint](checkpoints/2026-11-29-v0.10-integrated.md)
 - [v0.11 integrated exact-source checkpoint](checkpoints/2026-11-29-v0.11-integrated.md)
 - [v0.12 integrated exact-source checkpoint](checkpoints/2026-11-29-v0.12-integrated.md)
+- [v0.13 integrated exact-source checkpoint](checkpoints/2026-11-29-v0.13-integrated.md)
 - [UAT](UAT.md) remains PENDING HUMAN; no baseline accepted.

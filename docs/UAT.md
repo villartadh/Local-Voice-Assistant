@@ -73,6 +73,17 @@ available when the model answer succeeds. Record alongside existing text,
 cancellation, privacy, DPI and clear-history observations; do not add or
 prematurely mark historical ledger IDs.
 
+## v0.14 indexed source inspection
+On an isolated Windows test database, ingest several synthetic sources,
+including one with more than eight chunks and Unicode text. Stop Ollama
+and inspect only the chosen source; verify pagination, chunk labels,
+keyboard focus, compact DPI layout and no index mutation. Overlap may
+appear; no original document reconstruction is promised. Leave the tab,
+refresh, re-index, replace and delete; confirm old text is no longer
+displayed. Verify no new payloads in the support ZIP. Record in WIN-022,
+the existing privacy and display scenarios; do not add or mark ledger
+cases as passed based on synthetic CI.
+
 ## Per-scenario acceptance record (G7)
 Keep all checklist cases pending until run on the actual target device.
 For every case, assign a stable scenario ID (e.g. WIN-001), and record:

@@ -1,11 +1,12 @@
 use super::{embed, embedding_digest, normalize_model_tag, valid_embedding, Config};
 use anyhow::{bail, Context, Result};
-use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
+use rusqlite::{params, Connection, OpenFlags, OptionalExtension, TransactionBehavior};
 use serde::Serialize;
 use std::path::Path;
 
 pub const MAX_SOURCE_CHUNKS: usize = 2048;
 pub const MAX_TOTAL_CHUNKS: usize = 4096;
+pub const SOURCE_PAGE_SIZE: usize = 8;
 const MAX_VECTOR_BYTES: usize = 256 * 1024;
 
 #[derive(Serialize, Debug)]
@@ -122,6 +123,60 @@ fn check_capacity(db: &Connection, name: &str, count: usize) -> Result<()> {
     let others: usize = db.query_row("SELECT COUNT(*) FROM chunks WHERE source<>?1", [name], |r| r.get(0))?;
     if count > MAX_TOTAL_CHUNKS.saturating_sub(others) { bail!("Knowledge base exceeds 4096 chunks; delete unused sources first"); }
     Ok(())
+}
+#[derive(Serialize, Debug, PartialEq, Eq)]
+pub struct StoredChunk {
+    pub chunk: usize,
+    pub text: String,
+}
+#[derive(Serialize, Debug, PartialEq, Eq)]
+pub struct SourceChunkPage {
+    pub source: String,
+    pub revision: i64,
+    pub offset: usize,
+    pub total: usize,
+    pub chunks: Vec<StoredChunk>,
+}
+/// Explicit local inspection of already indexed text. A single read-only SQLite
+/// snapshot binds the requested revision, count and bounded result. No model
+/// request, schema migration, vectors, document reconstruction or writes.
+pub fn source_chunks(path: &Path, name: &str, revision: i64, offset: usize) -> Result<SourceChunkPage> {
+    validate_name(name)?;
+    if revision <= 0 || offset >= MAX_SOURCE_CHUNKS || offset % SOURCE_PAGE_SIZE != 0 {
+        bail!("Invalid source inspection page");
+    }
+    let mut db = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    db.busy_timeout(std::time::Duration::from_secs(5))?;
+    let tx = db.transaction_with_behavior(TransactionBehavior::Deferred)?;
+    check_revision(&tx, name, Some(revision))?;
+    let total: usize = tx.query_row("SELECT COUNT(*) FROM chunks WHERE source=?1", [name], |r| r.get(0))?;
+    if total == 0 || total > MAX_SOURCE_CHUNKS || offset >= total {
+        bail!("Invalid source inspection page");
+    }
+    let chunks = {
+        // Never materialize an oversized corrupted text row or any embedding.
+        let mut stmt = tx.prepare("SELECT ordinal, CASE WHEN length(CAST(text AS BLOB)) BETWEEN 1 AND 2048 THEN text ELSE NULL END
+            FROM chunks WHERE source=?1 ORDER BY ordinal LIMIT ?2 OFFSET ?3")?;
+        let rows = stmt.query_map(params![name, SOURCE_PAGE_SIZE as i64, offset as i64], |r| {
+            Ok((r.get::<_, usize>(0)?, r.get::<_, Option<String>>(1)?))
+        })?;
+        let mut chunks = Vec::with_capacity(SOURCE_PAGE_SIZE);
+        for row in rows {
+            let (ordinal, text) = row?;
+            let text = text.context("Invalid stored text chunk")?;
+            if ordinal != offset + chunks.len() || text.trim().is_empty() ||
+                text.chars().count() > 512 || text.contains('\0') {
+                bail!("Invalid stored text chunk; refresh or re-index the source");
+            }
+            chunks.push(StoredChunk { chunk: ordinal + 1, text });
+        }
+        chunks
+    };
+    if chunks.len() != SOURCE_PAGE_SIZE.min(total - offset) {
+        bail!("Source inspection page incomplete");
+    }
+    tx.commit()?;
+    Ok(SourceChunkPage { source: name.into(), revision, offset, total, chunks })
 }
 pub fn delete(path: &Path, name: &str, revision: i64) -> Result<usize> {
     let mut db = open(path)?;

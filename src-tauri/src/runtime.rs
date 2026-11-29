@@ -841,6 +841,11 @@ fn list_sources(window: tauri::WebviewWindow, state: State<'_, Engine>) -> Resul
     voice_core::rag::sources(&state.0.db_path).map_err(err)
 }
 #[tauri::command]
+fn inspect_source_chunks(window: tauri::WebviewWindow, state: State<'_, Engine>, name: String, revision: i64, offset: usize) -> Result<voice_core::rag::SourceChunkPage, String> {
+    knowledge_window(&window)?;
+    voice_core::rag::source_chunks(&state.0.db_path, &name, revision, offset).map_err(err)
+}
+#[tauri::command]
 fn delete_source(window: tauri::WebviewWindow, state: State<'_, Engine>, name: String, revision: i64) -> Result<usize, String> {
     knowledge_window(&window)?;
     voice_core::rag::delete(&state.0.db_path, &name, revision).map_err(err)
@@ -1120,6 +1125,7 @@ pub fn run() {
             get_recent_conversation,
             approve,
             list_sources,
+            inspect_source_chunks,
             delete_source,
             ingest_source,
             reindex_source,

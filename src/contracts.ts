@@ -17,6 +17,39 @@ export function recognitionHint(model:string):string {
  return englishOnly?'This filename suggests an English-only Whisper model. Choose a multilingual GGML model for Filipino; for Cebuano try multilingual Auto-detect or typed input.':'Use a multilingual GGML model for Filipino. Cebuano recognition is best effort with Auto-detect or typed input; no dedicated Cebuano recognition mode.';
 }
 export type KnowledgeSource={name:string;chunks:number;model:string;revision:number;model_digest:string;dimensions:number;indexed_bytes:number};
+export const SOURCE_PAGE_SIZE=8;
+export type StoredChunk={chunk:number;text:string};
+export type SourceChunkPage={source:string;revision:number;offset:number;total:number;chunks:StoredChunk[]};
+/** Only the expected revision/page and bounded text enter the settings view. */
+export function sourceChunkPage(value:unknown,source:KnowledgeSource,offset:number):SourceChunkPage|null {
+ if(!Number.isSafeInteger(source.revision)||source.revision<=0||!Number.isSafeInteger(source.chunks)||source.chunks<1||source.chunks>2048||!Number.isSafeInteger(offset)||offset<0||offset%SOURCE_PAGE_SIZE!==0||offset>=source.chunks||!value||typeof value!=='object')return null;
+ const page=value as Partial<SourceChunkPage>;
+ if(page.source!==source.name||page.revision!==source.revision||page.offset!==offset||page.total!==source.chunks||!Array.isArray(page.chunks)||page.chunks.length!==Math.min(SOURCE_PAGE_SIZE,source.chunks-offset))return null;
+ const encoder=new TextEncoder();
+ const chunks:StoredChunk[]=[];
+ for(let i=0;i<page.chunks.length;i++){
+  const c=page.chunks[i];
+  if(!c||c.chunk!==offset+i+1||typeof c.text!=='string'||!c.text.trim()||c.text.includes('\0')||encoder.encode(c.text).length>2048||Array.from(c.text).length>512)return null;
+  chunks.push({chunk:c.chunk,text:c.text});
+ }
+ return {source:source.name,revision:source.revision,offset,total:source.chunks,chunks};
+}
+/** Synthetic preview matches the core's Unicode/sentence-boundary chunking. */
+export function splitKnowledgeChunks(text:string):string[]{
+ const chars=Array.from(text),out:string[]=[];
+ for(let start=0;start<chars.length;){
+  const hard=Math.min(start+512,chars.length);
+  let end=hard;
+  if(hard<chars.length){
+   for(let i=hard-1;i>=start+350;i--)if(['.','!','?','\n'].includes(chars[i])){end=i+1;break;}
+  }
+  const chunk=chars.slice(start,end).join('').trim();
+  if(chunk)out.push(chunk);
+  if(end===chars.length)break;
+  start=end-64;
+ }
+ return out;
+}
 export type KnowledgeRef={source:string;chunk:number;score:number};
 export type KnowledgeHit=KnowledgeRef&{text:string};
 export type KnowledgeSearchReport={model:string;hits:KnowledgeHit[];skipped_sources:number;invalid_chunks:number};

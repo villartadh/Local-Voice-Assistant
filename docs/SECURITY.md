@@ -47,3 +47,17 @@ No new persistence, clipboard/export action, logging, or network access
 is introduced. Clear/quit is logical deletion, not a guarantee against
 OS paging, crash dumps, memory recovery or copies retained by a local model
 server. Keep the desktop private while reading conversation text.
+
+
+### Indexed source inspection (v0.14)
+Only Settings can request an explicit inspection of a listed source revision.
+A read-only SQLite transaction checks that revision, total count and contiguous
+ordinals; a page contains at most eight valid 512-character/2,048-byte text
+chunks and no vectors. It makes no model request and does not modify the
+index. A changed revision, malformed stored row or invalid page fails closed.
+The webview also validates the exact source, revision and returned bounds.
+Text is displayed as inert text, not HTML, and is not a reconstruction of
+the original document. Close, refresh, source mutations and tab changes clear
+the visible snapshot. Previously rendered content may remain in OS/browser
+memory, screenshots or captures; protect the desktop. No new persistent
+copy, support-report payload or automatic export is created.

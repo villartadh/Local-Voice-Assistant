@@ -1,7 +1,7 @@
 import {invoke} from '@tauri-apps/api/core';
 import {listen} from '@tauri-apps/api/event';
 import packageInfo from '../package.json';
-import {defaultConfig,isReplyLanguage,RECENT_EXCHANGE_LIMIT,type RecentExchange,modelInstalled,type DiagnosticCode,type DiagnosticEntry,type SessionReport,type SessionProbe,type KnowledgeSearchReport,type Config,type VoiceEvent,type KnowledgeSource} from './contracts';
+import {defaultConfig,isReplyLanguage,SOURCE_PAGE_SIZE,splitKnowledgeChunks,RECENT_EXCHANGE_LIMIT,type RecentExchange,modelInstalled,type DiagnosticCode,type DiagnosticEntry,type SessionReport,type SessionProbe,type KnowledgeSearchReport,type Config,type VoiceEvent,type KnowledgeSource} from './contracts';
 export const native=typeof window!=='undefined'&&'__TAURI_INTERNALS__' in window;
 let config:Config=structuredClone(defaultConfig);
 const pretendRecovery=typeof window!=='undefined'&&new URLSearchParams(window.location.search).has('demoRecovery');
@@ -20,6 +20,7 @@ function report():SessionReport{
 }
 let sources:KnowledgeSource[]=[];
 const sourceText=new Map<string,string>();
+const sourceChunks=new Map<string,string[]>();
 let revision=0;
 function checkSource(name:string,expected:unknown){
  const source=sources.find(s=>s.name===name);
@@ -27,8 +28,12 @@ function checkSource(name:string,expected:unknown){
  return source;
 }
 function storeSource(name:string,text:string){
- const source={name,chunks:Math.ceil(text.length/512),model:config.embedding_model,revision:++revision,model_digest:'a'.repeat(64),dimensions:2,indexed_bytes:new TextEncoder().encode(text).length};
- sources=[...sources.filter(s=>s.name!==name),source];sourceText.set(name,text);return source.chunks;
+ if(text.includes('\0')||new TextEncoder().encode(text).length>1000000)throw new Error('Invalid text or source exceeds limits');
+ const chunks=splitKnowledgeChunks(text);
+ if(!chunks.length||chunks.length>2048)throw new Error('Invalid text or source exceeds limits');
+ if(sources.filter(s=>s.name!==name).reduce((sum,s)=>sum+s.chunks,0)+chunks.length>4096)throw new Error('Knowledge base exceeds 4096 chunks');
+ const source={name,chunks:chunks.length,model:config.embedding_model,revision:++revision,model_digest:'a'.repeat(64),dimensions:2,indexed_bytes:chunks.reduce((sum,c)=>sum+new TextEncoder().encode(c).length,0)};
+ sources=[...sources.filter(s=>s.name!==name),source];sourceText.set(name,text);sourceChunks.set(name,chunks);return source.chunks;
 }
 let id=0;
 let previewHistory:RecentExchange[]=[];let previewUser='',previewAnswer='';
@@ -111,8 +116,9 @@ export async function command<T=void>(name:string,args:Record<string,unknown>={}
  }
  case 'launch_windows_model_setup':throw new Error('Model downloads are unavailable in UI preview.');
  case 'list_sources':value=[...sources];break;
+ case 'inspect_source_chunks':{const n=String(args.name),s=checkSource(n,args.revision),offset=args.offset as number;if(!s||!Number.isSafeInteger(offset)||offset<0||offset%SOURCE_PAGE_SIZE!==0||offset>=s.chunks)throw new Error('Invalid source inspection page');value={source:n,revision:s.revision,offset,total:s.chunks,chunks:sourceChunks.get(n)!.slice(offset,offset+SOURCE_PAGE_SIZE).map((text,i)=>({chunk:offset+i+1,text}))};break;}
  case 'ingest_source':checkSource(String(args.name),args.expectedRevision);value=storeSource(String(args.name),String(args.text));break;
- case 'delete_source':{const n=String(args.name);value=checkSource(n,args.revision)?.chunks??0;sources=sources.filter(s=>s.name!==n);sourceText.delete(n);break;}
+ case 'delete_source':{const n=String(args.name);value=checkSource(n,args.revision)?.chunks??0;sources=sources.filter(s=>s.name!==n);sourceText.delete(n);sourceChunks.delete(n);break;}
  case 'reindex_source':{const n=String(args.name);if(!checkSource(n,args.revision))throw new Error('Missing source');value=storeSource(n,sourceText.get(n)!);break;}
  case 'search_knowledge_preview':{
   const compatible=sources.filter(s=>modelInstalled(config.embedding_model,[s.model]));
