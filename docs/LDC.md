@@ -1,4 +1,4 @@
-# Local Development Companion — v0.12.0
+# Local Development Companion — v0.13.0
 This Windows-first adapter follows the shared LDC distinction between engineering gates and manual UAT. Develop is the active integration branch. Main is a frozen historical checkpoint, not an accepted baseline.
 
 ## Runtime (Settings → Diagnostics)
@@ -34,3 +34,7 @@ The v0.12 reply-language preference adds no diagnostic payload, capture,
 capabilities or telemetry. Local settings retain the existing backup
 contract; browser fixtures remain synthetic. Human speech/model adherence
 is not inferred from prompt construction or preview tests.
+
+The v0.13 recent replies view is a separate explicit in-memory UI projection,
+not diagnostic data. It adds no text, transcript history, screenshots, raw
+tool output or history export to the structural journal or support archive.

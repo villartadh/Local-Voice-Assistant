@@ -69,8 +69,8 @@ jobs:
       - name: Download exact pinned prior artifacts
         uses: actions/download-artifact@v4
         with:
-          artifact-ids: '15286783797,15286604103,15286982877'
-          run-id: '46204488500'
+          artifact-ids: '15288711319,15288332948,15288258249'
+          run-id: '46206838307'
           github-token: ${{ github.token }}
           merge-multiple: true
           path: ${{ runner.temp }}/voice-prior-candidate

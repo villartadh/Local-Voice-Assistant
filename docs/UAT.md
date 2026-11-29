@@ -61,6 +61,18 @@ language migrate to the unchanged default; use isolated settings only.
 Record results with existing recognition, TTS, text chat and settings cases,
 not new historical ledger IDs.
 
+## v0.13 recent conversation
+Use seven short synthetic typed questions. Confirm only the six latest
+completed pairs appear, in order, after choosing Recent replies; Current
+reply returns to the current turn. Start another turn and dismiss/reopen
+the orb; verify the recent list never appears automatically. Cancel a
+pending tool request and confirm it is not retained. Test keyboard scrolling
+at all native DPI settings, Clear conversation, quit/restart, and no content
+in the structural support export. Verify speech failure leaves completed text
+available when the model answer succeeds. Record alongside existing text,
+cancellation, privacy, DPI and clear-history observations; do not add or
+prematurely mark historical ledger IDs.
+
 ## Per-scenario acceptance record (G7)
 Keep all checklist cases pending until run on the actual target device.
 For every case, assign a stable scenario ID (e.g. WIN-001), and record:

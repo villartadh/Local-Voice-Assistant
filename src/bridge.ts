@@ -1,7 +1,7 @@
 import {invoke} from '@tauri-apps/api/core';
 import {listen} from '@tauri-apps/api/event';
 import packageInfo from '../package.json';
-import {defaultConfig,isReplyLanguage,modelInstalled,type DiagnosticCode,type DiagnosticEntry,type SessionReport,type SessionProbe,type KnowledgeSearchReport,type Config,type VoiceEvent,type KnowledgeSource} from './contracts';
+import {defaultConfig,isReplyLanguage,RECENT_EXCHANGE_LIMIT,type RecentExchange,modelInstalled,type DiagnosticCode,type DiagnosticEntry,type SessionReport,type SessionProbe,type KnowledgeSearchReport,type Config,type VoiceEvent,type KnowledgeSource} from './contracts';
 export const native=typeof window!=='undefined'&&'__TAURI_INTERNALS__' in window;
 let config:Config=structuredClone(defaultConfig);
 const pretendRecovery=typeof window!=='undefined'&&new URLSearchParams(window.location.search).has('demoRecovery');
@@ -31,12 +31,20 @@ function storeSource(name:string,text:string){
  sources=[...sources.filter(s=>s.name!==name),source];sourceText.set(name,text);return source.chunks;
 }
 let id=0;
+let previewHistory:RecentExchange[]=[];let previewUser='',previewAnswer='';
 let emit:(event:VoiceEvent)=>void=()=>{};
 let timer:ReturnType<typeof setTimeout>|undefined;
 let recording=false;
 let previewNonce=0;
 let pendingApproval:{turn:number;nonce:number;tool:string}|null=null;
 const previewEvent=(kind:string,data:unknown)=>{
+ if(kind==='reset'){previewUser='';previewAnswer='';}
+ if(kind==='user')previewUser=String(data);
+ if(kind==='token')previewAnswer+=String(data);
+ if(kind==='done'&&previewUser.trim()&&previewAnswer.trim()){
+  previewHistory=[...previewHistory,{user:previewUser,assistant:previewAnswer}].slice(-RECENT_EXCHANGE_LIMIT);
+  previewUser='';previewAnswer='';
+ }
  const codes:Record<string,DiagnosticCode>={reset:'turn_reset',done:'turn_complete',error:'turn_error',warning:'turn_warning',tool:'tool_started',approval:'approval_requested',approval_closed:'approval_closed'};
  const states:Record<string,DiagnosticCode>={starting:'capture_starting',listening:'listening',processing:'processing',thinking:'thinking'};
  const code=kind==='state'?states[String(data)]:kind==='tool_result'?((data as {status:string}).status==='completed'?'tool_completed':'tool_not_completed'):codes[kind];
@@ -88,7 +96,9 @@ export async function command<T=void>(name:string,args:Record<string,unknown>={}
  case 'list_input_devices':value={default_name:'Demo microphone',devices:[{name:'Demo microphone',ambiguous:false},{name:'Demo USB microphone',ambiguous:false},{name:'Duplicate name',ambiguous:true}]};break;
  case 'get_hotkey_status':value={profile:'ctrl-alt-z-x',talk:'Ctrl+Alt+Z',dismiss:'Ctrl+Alt+X',talk_registered:false,dismiss_registered:false};break;
  case 'send_text':previewRespond(String(args.text));break;
- case 'cancel_turn':case 'dismiss':case 'clear_history':reset();break;
+ case 'cancel_turn':case 'dismiss':reset();break;
+ case 'clear_history':previewHistory=[];reset();break;
+ case 'get_recent_conversation':value={turn:id,exchanges:structuredClone(previewHistory)};break;
  case 'settings':window.location.search='?settings=1';break;
  case 'diagnostics':case 'scan_local_setup':{
  const demo=new URLSearchParams(window.location.search).has('demoModels');

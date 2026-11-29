@@ -164,6 +164,30 @@ impl Message {
         }
     }
 }
+/// The model already retains six complete user/assistant pairs in memory.
+pub const RECENT_EXCHANGE_LIMIT: usize = 6;
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct RecentExchange {
+    pub user: String,
+    pub assistant: String,
+}
+/// Read-only text projection of completed context; never serialize raw model
+/// messages, tool calls, images, or oversized/invalid pairs to the webview.
+pub fn recent_exchanges(history: &[Message]) -> Vec<RecentExchange> {
+    if history.len() % 2 != 0 { return vec![]; }
+    let start = history.len().saturating_sub(RECENT_EXCHANGE_LIMIT * 2);
+    history[start..].chunks_exact(2).filter_map(|pair| {
+        let user = &pair[0];
+        let assistant = &pair[1];
+        if user.role != "user" || assistant.role != "assistant" ||
+            user.content.trim().is_empty() || assistant.content.trim().is_empty() ||
+            user.content.len() > 12000 || assistant.content.len() > 32000 ||
+            pair.iter().any(|m| !m.tool_calls.is_empty() || m.tool_name.is_some() || !m.images.is_empty()) {
+            return None;
+        }
+        Some(RecentExchange { user: user.content.clone(), assistant: assistant.content.clone() })
+    }).collect()
+}
 pub fn tool_defs(cfg: &Config) -> Vec<Value> {
     let specs = [
         ("current_time", "Get local time and date", json!({}), vec![]),
@@ -591,6 +615,38 @@ mod tests {
         assert_eq!(config.reply_language, "model_default");
         assert_eq!(config.chat_model, "qwen3:1.7b");
         assert!(config.validate().is_ok());
+    }
+    #[test]
+    fn recent_exchanges_are_bounded_ordered_and_text_only() {
+        let mut history = Vec::new();
+        for i in 0..8 {
+            history.push(Message::text("user", format!("Question {i}")));
+            history.push(Message::text("assistant", format!("Answer {i}")));
+        }
+        let pairs = recent_exchanges(&history);
+        assert_eq!(pairs.len(), RECENT_EXCHANGE_LIMIT);
+        assert_eq!(pairs[0].user, "Question 2");
+        assert_eq!(pairs[5].assistant, "Answer 7");
+        let projected = serde_json::to_value(&pairs[0]).unwrap();
+        assert_eq!(projected, json!({"user":"Question 2","assistant":"Answer 2"}));
+        assert_eq!(history.len(), 16);
+    }
+    #[test]
+    fn recent_exchanges_refuse_incomplete_or_sensitive_raw_messages() {
+        let user = Message::text("user", "Kumusta? 🖐");
+        let assistant = Message::text("assistant", "Maayong buntag");
+        assert_eq!(recent_exchanges(&[user.clone(), assistant.clone()]).len(), 1);
+        assert!(recent_exchanges(&[user.clone()]).is_empty());
+        assert!(recent_exchanges(&[user.clone(), Message::text("tool", "raw")]).is_empty());
+        let mut raw = assistant.clone();
+        raw.images.push("private-image".into());
+        assert!(recent_exchanges(&[user.clone(), raw]).is_empty());
+        let mut raw = assistant.clone();
+        raw.tool_calls.push(json!({"function":{"name":"test"}}));
+        assert!(recent_exchanges(&[user.clone(), raw]).is_empty());
+        assert!(recent_exchanges(&[user.clone(), Message::text("assistant", " ")]).is_empty());
+        assert!(recent_exchanges(&[user.clone(), Message::text("assistant", "é".repeat(16001))]).is_empty());
+        assert!(recent_exchanges(&[Message::text("user", "x".repeat(12001)), assistant]).is_empty());
     }
     #[test]
     fn reply_language_is_independent_and_migrates_without_changing_default_prompt() {
