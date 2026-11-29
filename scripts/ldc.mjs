@@ -3,6 +3,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { writeReport } from './ldc-report.mjs';
 import { archiveSession, listSessions, readVerifiedSession, validId } from './ldc-archive.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -76,6 +77,8 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       const valid = verifySession(join(evidence,value));
       console.log(valid ? 'Evidence checksum PASS' : 'Evidence checksum FAIL');
       process.exitCode = valid ? 0 : 1;
+    } else if (action === 'report') {
+      console.log('Diagnostic report:',writeReport(evidence,join(root,'evidence','reports')));
     } else if (action === 'list') {
       console.table(listSessions(evidence));
     } else if (action === 'inspect' || action === 'archive') {
