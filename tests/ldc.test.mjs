@@ -33,3 +33,32 @@ test('isolated privacy-safe evidence, checksums, and independent UAT gate', () =
     assert.equal(c.report.engineering_status,'FAIL');
   } finally { rmSync(parent,{recursive:true,force:true}); }
 });
+
+test('rehashed false acceptance, extra private fields, wrong session and missing files fail closed', async () => {
+  const { createHash } = await import('node:crypto');
+  const parent = mkdtempSync(join(tmpdir(),'voice-ldc-'));
+  try {
+    const { directory, report } = runSession('targeted',{parent,execute:()=>({status:0})});
+    const replace = value => {
+      const body = JSON.stringify(value);
+      writeFileSync(join(directory,'manifest.json'),body);
+      writeFileSync(join(directory,'manifest.sha256'),createHash('sha256').update(body).digest('hex')+'  manifest.json\n');
+    };
+    for (const forged of [
+      {...report, manual_uat:'PASS'},
+      {...report, release_promotion:'PROMOTED'},
+      {...report, transcript:'private text'},
+      {...report, session:'00000000-0000-4000-8000-000000000000'},
+      {...report, engineering:[]},
+      {...report, engineering_status:'FAIL'},
+      {...report, engineering:[{...report.engineering[0], exit_code:1}]},
+    ]) {
+      replace(forged);
+      assert.equal(verifySession(directory),false);
+    }
+    replace(report);
+    assert.equal(verifySession(directory),true);
+    rmSync(join(directory,'manifest.sha256'));
+    assert.equal(verifySession(directory),false);
+  } finally { rmSync(parent,{recursive:true,force:true}); }
+});
