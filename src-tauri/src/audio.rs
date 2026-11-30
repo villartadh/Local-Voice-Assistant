@@ -268,6 +268,56 @@ mod tests {
             "synthetic speech did not contain expected keywords: {result}");
         println!("LIVE_WHISPER_PASS elapsed_ms={}", started.elapsed().as_millis());
     }
+    #[tokio::test]
+    #[ignore = "requires pinned Whisper, Ollama, Chatterbox and synthetic speech"]
+    async fn live_voice_pipeline() {
+        use base64::Engine;
+        let model = std::env::var("VOICE_UAT_WHISPER_MODEL").expect("Whisper model path");
+        let bytes = std::fs::read(std::env::var("VOICE_UAT_PCM").expect("PCM path")).unwrap();
+        assert!(bytes.len() >= 16000 && bytes.len() <= 320000 && bytes.len() % 2 == 0);
+        let pcm: Vec<f32> = bytes.chunks_exact(2).map(|b|
+            i16::from_le_bytes([b[0], b[1]]) as f32 / 32768.0).collect();
+        let started = std::time::Instant::now();
+        let transcript = transcribe(finish_audio(&pcm, 16000).unwrap(), &model, "en").unwrap();
+        let normalized = transcript.to_ascii_lowercase();
+        assert!((normalized.contains("six") || normalized.contains('6')) &&
+                (normalized.contains("seven") || normalized.contains('7')), "synthetic question not recognized");
+        let stt_ms = started.elapsed().as_millis();
+        let mut cfg = voice_core::Config::default();
+        cfg.ollama_url = std::env::var("VOICE_UAT_OLLAMA_URL").unwrap();
+        cfg.tts_url = std::env::var("VOICE_UAT_TTS_URL").unwrap();
+        cfg.chat_model = "qwen3:1.7b".into();
+        cfg.validate().unwrap();
+        let http = voice_core::client().unwrap();
+        let mut collected = String::new();
+        let llm_start = std::time::Instant::now();
+        let answer = voice_core::chat_stream(&http, &cfg,
+            &[voice_core::Message::text("user", transcript)], &[],
+            |token| collected.push_str(token)).await.unwrap();
+        let llm_ms = llm_start.elapsed().as_millis();
+        assert_eq!(collected, answer.content);
+        assert!(answer.tool_calls.is_empty());
+        assert!(matches!(answer.content.trim(), "42" | "42."), "expected synthetic arithmetic answer");
+        let tts_start = std::time::Instant::now();
+        let encoded = voice_core::speech(&http, &cfg, answer.content.trim()).await.unwrap();
+        let wav = base64::engine::general_purpose::STANDARD.decode(encoded).unwrap();
+        // The production adapter has already checked RIFF bounds.
+        let mut pos = 12;
+        let mut audible = false;
+        while pos + 8 <= wav.len() {
+            let len = u32::from_le_bytes(wav[pos+4..pos+8].try_into().unwrap()) as usize;
+            let start = pos+8;
+            let end = start+len;
+            if &wav[pos..pos+4] == b"data" {
+                audible = wav[start..end].chunks_exact(2).filter(|b|
+                    i16::from_le_bytes([b[0],b[1]]).unsigned_abs() > 100).count() > 1000;
+            }
+            pos = end + len % 2;
+        }
+        assert!(audible, "speech output is silent");
+        println!("LIVE_PIPELINE_PASS stt_ms={} llm_ms={} tts_ms={} total_ms={}",
+            stt_ms, llm_ms, tts_start.elapsed().as_millis(), started.elapsed().as_millis());
+    }
     #[test]
     fn interpolation() {
         assert_eq!(

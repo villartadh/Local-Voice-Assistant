@@ -1,0 +1,39 @@
+name: Windows live voice pipeline acceptance
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/live-pipeline.yml'
+      - 'scripts/test-windows-live-pipeline.ps1'
+permissions:
+  contents: read
+jobs:
+  windows-live-pipeline:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      CARGO_BUILD_JOBS: '2'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: dtolnay/rust-toolchain@stable
+      - run: npm ci
+      - run: npm run build
+      - name: Prepare native Whisper bindings
+        shell: pwsh
+        run: ./scripts/prepare-windows-build.ps1
+      - name: Real synthetic speech to spoken answer
+        shell: pwsh
+        run: ./scripts/test-windows-live-pipeline.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-live-pipeline-evidence
+          path: evidence/windows-live-*.json
+          if-no-files-found: warn
