@@ -3,7 +3,7 @@
 Windows 11 x64 is the primary release target for this milestone. Windows-first offline desktop assistant using Tauri 2 + Rust + React. Preserve user-facing phases, explicit permission prompts, loopback-only endpoints, short-lived conversation history, ordered reply playback, local SQLite knowledge, and text fallback. Preserve macOS/Linux platform adapters and core regressions, but defer native packaging and device acceptance on those platforms.
 
 ## Candidate identity
-- Version: 0.7.0 (consolidated Windows candidate under review; no accepted baseline). Previous 0.5.0 candidate preserved at 7937735.
+- Version: 0.7.0 (exact integrated Windows candidate ENGINEERING PASS; physical UAT pending; no accepted stable baseline). Previous 0.5.0 candidate preserved at 7937735.
 - Repository: villartadh/Local-Voice-Assistant (public; source initially published at 5402243; Windows build fix merged at f6a928b; installer smoke merged at 0cfbc4a).
 - Evidence: docs/ENGINEERING-v0.1.1.md; previous candidate remains in Git history and separate source archive.
 - Development environment: Node 24, Rust stable; Linux UI/core test environment. Real user Windows 11 hardware acceptance is separate.
@@ -46,4 +46,12 @@ The corrected Windows text-import browser suite passed all 22 workflows in run 4
 PR #27 and #28 passed all five hosted gates (46376444550 and 46376904496; merges 8806f53 and 8cb1465). PDF text extraction uses pinned PDF.js 6.5.438 (Apache-2.0), explicit bundled worker, 5 MB input, 100 pages, 15-second deadline and 1 MB UTF-8 output. External fetch, WASM, XFA and font rendering are not used; no OCR, passwords, annotations or images are supported. No automatic indexing. Local frontend regression and build passed; hosted browser PDF fixture and native installer gate pending. Physical Windows/WebView2 and diverse real document acceptance remain pending.
 
 ## v0.7.0 consolidated candidate
-PDF import PR #29 passed all five gates (46379914173, merge c56abf2). Candidate version synchronized across frontend, Rust and installer metadata. Features: optional Kokoro speech and local text inference, read-only model discovery, bounded Ollama responses, Windows UTF-16/DOCX/PDF knowledge imports. Preserve v0.6.0 history and artifacts; fresh full CI and exact integrated-main artifact evidence required. Physical Windows 11 acceptance remains open; see docs/UAT.md.
+PDF import PR #29 passed all five gates (46379914173, merge c56abf2). Candidate version synchronized across frontend, Rust and installer metadata. Features: optional Kokoro speech and local text inference, read-only model discovery, bounded Ollama responses, Windows UTF-16/DOCX/PDF knowledge imports. Preserve v0.6.0 history and artifacts; fresh full CI and exact integrated-main artifact evidence verified below. Physical Windows 11 acceptance remains open; see docs/UAT.md.
+
+## v0.7.0 verified integrated candidate — 2026-11-30
+- PR #30 passed five engineering jobs in run 46382575342; merged at 6d727690f550083dd3edd2a5bf46d7b76d7e59ce.
+- Exact main push run 46385149726, attempt 1, completed all five engineering jobs successfully. Windows job 141733493738 emitted smoke evidence for that exact source revision, version 0.7.0, nine PASS checks; manual UAT PENDING, NOT_PROMOTED.
+- Installer ZIP artifact 15360114942: SHA-256 5242e8960aa581325247a23449b52201f4a45a78d7edc4901633dbf02bb0e95a. Installer filename Local Voice Assistant_0.7.0_x64-setup.exe; runner-reported SHA-256 6d4cd06709971632bf2968aca033e8393753745a78969967512d70c4237e6016 (4853202 bytes). Installed application SHA-256 01e210e3c9cff56b94d75872c4cdcbcce5b71e73ee42ba59a791e27a9a399c5d.
+- Smoke evidence artifact 15361066688: ZIP SHA-256 172fdea5513196245b32d209520ca3f9092a2e5ecee6248c38e3163ea37cdc77. Artifact metadata and runner logs agree; independent ZIP byte hashing not performed. Both artifacts expire 2027-02-28.
+- Candidate download: https://github.com/villartadh/Local-Voice-Assistant/actions/runs/46385149726/artifacts/15360114942
+- Next gate: physical Windows 11 UAT (actual models, microphone, playback, global shortcuts, screen/tools, imports, DPI and restart), using docs/UAT.md. Do not repeatedly rebuild or change candidate source absent a new defect or authorized scope; preserve this exact revision and prior candidate. Documentation-only evidence updates are not the candidate revision. No stable release/tag promotion.
