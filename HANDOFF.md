@@ -38,3 +38,6 @@ Optional provider discovery PR #25 passed all five CI jobs (46366402411; merged 
 
 ## Windows text import compatibility
 PR #26 passed all five hosted gates (46368630702, merge 301f3c0). The knowledge importer now accepts strict UTF-8 and BOM-marked UTF-16 LE/BE, including Windows text and Filipino/Philippine peso characters. Raw and decoded UTF-8 size limits both apply. Invalid encoding, binary controls and empty content fail without replacing the draft. Import only previews editable text; indexing still requires the explicit Add action. PDF/DOCX extraction remains pending. No stable promotion.
+
+## DOCX text import increment (stacked on PR #27)
+The corrected Windows text-import browser suite passed all 22 workflows in run 46376444550; native Windows verification is still pending at submission. DOCX extraction uses pinned fflate 0.8.3 (MIT), streaming only word/document.xml from archives up to 5 MB, with 2 MB XML/1 MB decoded limits and no disk writes or external requests. Only main-body paragraph text is extracted; images, formatting, headers, OCR, and legacy DOC are excluded. XML DTD/entity declarations are rejected. Preview and explicit indexing remain separate. Local 28 tests, production build and production npm audit passed; hosted DOCX browser workflow pending. Merge after PR #27 is integrated and this branch passes its own full gate.
