@@ -6,6 +6,8 @@ on:
       - '.github/workflows/live-speech.yml'
       - 'scripts/test-live-kokoro.sh'
       - 'core/tests/live_tts.rs'
+      - 'scripts/test-windows-live-chatterbox.ps1'
+      - 'scripts/live-chatterbox-fixture.py'
 permissions:
   contents: read
 jobs:
@@ -22,4 +24,22 @@ jobs:
         with:
           name: live-kokoro-evidence
           path: evidence/live-kokoro.json
+          if-no-files-found: warn
+  windows-live-chatterbox:
+    runs-on: windows-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Real Chatterbox speech generation
+        shell: pwsh
+        run: ./scripts/test-windows-live-chatterbox.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-live-chatterbox-evidence
+          path: evidence/windows-live-chatterbox.json
           if-no-files-found: warn

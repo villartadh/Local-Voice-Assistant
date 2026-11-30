@@ -6,10 +6,20 @@ use voice_core::{client, speech, Config};
 #[tokio::test]
 #[ignore = "requires isolated real Kokoro service"]
 async fn live_kokoro_audio() {
+    exercise("kokoro", "af_heart").await;
+}
+
+#[tokio::test]
+#[ignore = "requires isolated real Chatterbox service"]
+async fn live_chatterbox_audio() {
+    exercise("chatterbox", "default").await;
+}
+
+async fn exercise(provider: &str, voice: &str) {
     let mut cfg = Config::default();
-    cfg.tts_provider = "kokoro".into();
+    cfg.tts_provider = provider.into();
     cfg.tts_url = std::env::var("VOICE_UAT_TTS_URL").expect("local TTS URL");
-    cfg.voice = "af_heart".into();
+    cfg.voice = voice.into();
     cfg.validate().expect("valid config");
     let started = Instant::now();
     let encoded = speech(&client().unwrap(), &cfg, "The local voice assistant is ready.")
@@ -41,5 +51,5 @@ async fn live_kokoro_audio() {
     assert!((0.5..=15.0).contains(&seconds));
     let energetic = pcm.chunks_exact(2).filter(|b| i16::from_le_bytes([b[0], b[1]]).unsigned_abs() > 100).count();
     assert!(energetic > rate as usize / 10, "silent or nearly silent speech");
-    println!("LIVE_KOKORO_PASS generation_ms={} duration_ms={} sample_rate={}", started.elapsed().as_millis(), (seconds*1000.0) as u64, rate);
+    println!("LIVE_{}_PASS generation_ms={} duration_ms={} sample_rate={}", provider.to_ascii_uppercase(), started.elapsed().as_millis(), (seconds*1000.0) as u64, rate);
 }
