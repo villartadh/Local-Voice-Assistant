@@ -248,6 +248,26 @@ mod tests {
         assert!(check_end_control(Err(mpsc::RecvTimeoutError::Timeout)).is_err());
         assert!(check_end_control(Err(mpsc::RecvTimeoutError::Disconnected)).is_err());
     }
+    // Live model exercise, explicitly invoked by the disposable Windows CI runner.
+    // Synthetic speech avoids private recordings and does not claim microphone UAT.
+    #[test]
+    #[ignore = "requires pinned Whisper model and synthetic PCM fixture"]
+    fn live_whisper_synthetic_speech() {
+        let model = std::env::var("VOICE_UAT_WHISPER_MODEL").expect("model path");
+        let fixture = std::env::var("VOICE_UAT_PCM").expect("PCM path");
+        let bytes = std::fs::read(fixture).expect("synthetic PCM");
+        assert!(bytes.len() >= 16000 && bytes.len() <= 320000 && bytes.len() % 2 == 0);
+        let pcm: Vec<f32> = bytes.chunks_exact(2)
+            .map(|b| i16::from_le_bytes([b[0], b[1]]) as f32 / 32768.0)
+            .collect();
+        let pcm = finish_audio(&pcm, 16000).expect("valid synthetic speech");
+        let started = std::time::Instant::now();
+        let result = transcribe(pcm, &model, "en").expect("native Whisper inference");
+        let normalized = result.to_ascii_lowercase();
+        assert!(normalized.contains("voice") && normalized.contains("assistant"),
+            "synthetic speech did not contain expected keywords: {result}");
+        println!("LIVE_WHISPER_PASS elapsed_ms={}", started.elapsed().as_millis());
+    }
     #[test]
     fn interpolation() {
         assert_eq!(
