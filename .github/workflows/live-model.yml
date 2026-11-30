@@ -6,6 +6,8 @@ on:
       - '.github/workflows/live-model.yml'
       - 'scripts/test-windows-live-ollama.ps1'
       - 'core/tests/live_ollama.rs'
+      - 'core/tests/live_rag.rs'
+      - 'core/src/rag.rs'
 permissions:
   contents: read
 jobs:
@@ -15,9 +17,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-      - name: Real local Ollama streamed inference
+      - name: Real local Ollama inference and knowledge retrieval
         shell: pwsh
-        run: ./scripts/test-windows-live-ollama.ps1
+        run: ./scripts/test-windows-live-ollama.ps1 -Knowledge
       - uses: actions/upload-artifact@v4
         if: always()
         with:
