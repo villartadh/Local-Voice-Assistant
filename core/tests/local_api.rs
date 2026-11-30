@@ -13,9 +13,22 @@ fn fake_http(
 ) -> (String, thread::JoinHandle<()>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
+    listener.set_nonblocking(true).unwrap();
     let task = thread::spawn(move || {
         for _ in 0..count {
-            let (mut stream, _) = listener.accept().unwrap();
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(15);
+            let (mut stream, _) = loop {
+                match listener.accept() {
+                    Ok(pair) => break pair,
+                    Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                        assert!(std::time::Instant::now() < deadline, "Mock HTTP request did not arrive");
+                        thread::sleep(std::time::Duration::from_millis(5));
+                    }
+                    Err(e) => panic!("Mock HTTP accept failed: {e}"),
+                }
+            };
+            stream.set_nonblocking(false).unwrap();
+            stream.set_write_timeout(Some(std::time::Duration::from_secs(5))).unwrap();
             stream
                 .set_read_timeout(Some(std::time::Duration::from_secs(5)))
                 .unwrap();
@@ -144,7 +157,9 @@ impl Drop for TestDb {
     }
 }
 fn test_db() -> TestDb {
-    TestDb(std::env::temp_dir().join(format!("voice-rag-{}-{}.sqlite",
+    static NEXT_DB: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let sequence = NEXT_DB.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    TestDb(std::env::temp_dir().join(format!("voice-rag-{}-{}-{sequence}.sqlite",
         std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos())))
 }
 fn mock_embeddings(digest: char, invalid: bool, count: usize) -> (String, thread::JoinHandle<()>) {
