@@ -70,7 +70,7 @@ export async function command<T=void>(name:string,args:Record<string,unknown>={}
  const demo=new URLSearchParams(window.location.search).has('demoModels');
  const draft=name==='scan_local_setup'?args.config as Config:config;
  const path='C:/Users/Demo/AppData/Local/LocalVoiceAssistant/models/ggml-base.bin';
- const health={whisper_file_exists:demo&&draft.whisper_model===path,ollama_reachable:demo,available_models:demo?['qwen3:1.7b','qwen3:4b','nomic-embed-text:latest','example:cloud']:[],tts_health_endpoint_ok:false,version:packageInfo.version,platform:'UI preview',strict_loopback:true};
+ const health={whisper_file_exists:demo&&draft.whisper_model===path,ollama_reachable:demo,available_models:demo?['qwen3:1.7b','qwen3:4b','nomic-embed-text:latest','example:cloud']:[],inference_catalog_ok:demo&&draft.inference_provider==='openai-local',inference_models:demo&&draft.inference_provider==='openai-local'?['local-test']:[],tts_health_endpoint_ok:false,version:packageInfo.version,platform:'UI preview',strict_loopback:true};
  value=name==='scan_local_setup'?{health,managed_whisper_path:demo?path:null}:health;
  break;
  }

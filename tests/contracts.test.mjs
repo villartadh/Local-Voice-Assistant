@@ -85,3 +85,14 @@ test('knowledge compatibility identifies legacy and changed models without asser
  assert.match(knowledgeCompatibility(source,'different-model'),/Different model/);
  assert.match(knowledgeCompatibility(source,'nomic-embed-text'),/checked during search/);
 });
+
+test('optional provider readiness requires exact model evidence from its own catalog',()=>{
+ const config={...defaultConfig,inference_provider:'openai-local',inference_model:'local-test'};
+ assert.equal(setupReadiness(config,health).textReady,false);
+ const listed={...health,inference_catalog_ok:true,inference_models:['local-test:latest']};
+ assert.equal(setupReadiness(config,listed).textReady,false);
+ const ready=setupReadiness(config,{...listed,ollama_reachable:false,inference_models:['local-test']});
+ assert.equal(ready.textReady,true);
+ assert.equal(ready.checks.find(x=>x.name==='Embedding model').status,'disabled');
+ assert.equal(ready.checks.find(x=>x.name==='Vision model').status,'disabled');
+});

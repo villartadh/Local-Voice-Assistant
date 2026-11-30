@@ -254,3 +254,15 @@ test('optional inference provider is explicit and text-only',async({page})=>{
  await page.getByLabel('Inference provider').selectOption('ollama');
  await expect(page.getByLabel('Local inference model')).toHaveCount(0);
 });
+
+test('optional inference readiness uses its own simulated catalog',async({page})=>{
+ await page.goto('/?settings=1&demoModels=1');
+ await page.getByLabel('Inference provider').selectOption('openai-local');
+ await page.getByLabel('Local inference model').fill('local-test');
+ await page.getByRole('button',{name:'Save settings'}).click();
+ await expect(page.getByRole('status')).toContainText('Settings saved');
+ await page.getByRole('button',{name:'Setup',exact:true}).click();
+ await page.getByRole('button',{name:'Save and check services'}).click();
+ await expect(page.getByText('Local inference catalog',{exact:true})).toBeVisible();
+ await expect(page.getByText('Local text chat appears ready.',{exact:false})).toBeVisible();
+});

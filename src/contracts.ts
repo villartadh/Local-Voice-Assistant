@@ -11,7 +11,7 @@ export function knowledgeCompatibility(source:KnowledgeSource,model:string):stri
  if(!modelInstalled(model,[source.model]))return 'Different model — re-index required';
  return 'Indexed · fingerprint checked during search';
 }
-export type Diagnostics={whisper_file_exists:boolean;ollama_reachable:boolean;available_models:string[];tts_health_endpoint_ok:boolean;version:string;platform:string;strict_loopback:boolean};
+export type Diagnostics={whisper_file_exists:boolean;ollama_reachable:boolean;available_models:string[];inference_catalog_ok?:boolean;inference_models?:string[];tts_health_endpoint_ok:boolean;version:string;platform:string;strict_loopback:boolean};
 export type InputDevices={default_name:string|null;devices:{name:string;ambiguous:boolean}[]};
 export type HotkeyStatus={profile:string;talk:string;dismiss:string;talk_registered:boolean;dismiss_registered:boolean};
 export const hotkeyProfiles=[
@@ -79,15 +79,17 @@ export function setupReadiness(config:Config,health:Diagnostics|null) {
  const model=(name:string):Readiness=>!health?.ollama_reachable?'unconfirmed':modelInstalled(name,health.available_models)?'available':'missing';
  const file:Readiness=!config.whisper_model.trim()?'missing':!health?'unconfirmed':health.whisper_file_exists?'available':'missing';
  const optional=config.inference_provider==='openai-local';
+ const optionalModel:Readiness=!health?.inference_catalog_ok?'unconfirmed':health.inference_models?.includes(config.inference_model)?'available':'missing';
  const checks:{name:string;status:Readiness;hint:string}[]=[
   {name:'Whisper model file',status:file,hint:'Needed for microphone input. Text chat can still work.'},
   {name:'Ollama API',status:optional?'disabled':!health?'unconfirmed':health.ollama_reachable?'available':'missing',hint:'Required for local conversation.'},
-  {name:'Chat model',status:optional?'unconfirmed':model(config.chat_model),hint:optional?config.inference_model:config.chat_model},
+  {name:'Chat model',status:optional?optionalModel:model(config.chat_model),hint:optional?config.inference_model:config.chat_model},
+  ...(optional?[{name:'Local inference catalog',status:(!health?'unconfirmed':health.inference_catalog_ok?'available':'unconfirmed') as Readiness,hint:'Model listing only; live conversation is not tested.'}]:[]),
   {name:'Embedding model',status:!optional&&config.tools.search_knowledge?model(config.embedding_model):'disabled',hint:'Required for knowledge search only.'},
   {name:'Vision model',status:!optional&&config.tools.take_screenshot?model(config.vision_model):'disabled',hint:'Required for approved screenshot analysis only.'},
   {name:config.tts_provider==='kokoro'?'Kokoro health endpoint':'Chatterbox health endpoint',status:!config.tts_enabled?'disabled':health?.tts_health_endpoint_ok?'available':'unconfirmed',hint:'Needed for voice output. Turn it off to use text-only replies.'}
  ];
- return {checks,textReady:!optional&&health?.ollama_reachable===true&&model(config.chat_model)==='available',voiceInputReady:file==='available',voiceOutputConfirmed:config.tts_enabled&&health?.tts_health_endpoint_ok===true};
+ return {checks,textReady:optional?optionalModel==='available':health?.ollama_reachable===true&&model(config.chat_model)==='available',voiceInputReady:file==='available',voiceOutputConfirmed:config.tts_enabled&&health?.tts_health_endpoint_ok===true};
 }
 
 export type RuntimeDiagnosticCounts={resets:number;completed:number;errors:number;warnings:number;approvals:number;audio_chunks:number};
