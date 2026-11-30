@@ -357,3 +357,41 @@ async fn optional_catalog_is_read_only_and_rejects_bad_shapes() {
         join.join().unwrap();
     }
 }
+
+#[tokio::test]
+async fn ollama_rejects_unsolicited_malformed_and_excessive_tool_calls() {
+    let call = json!({"function":{"name":"current_time","arguments":{}}});
+    for (calls, planning, expected) in [
+        (json!([call.clone()]), false, false),
+        (json!({"function":{}}), true, false),
+        (json!(vec![call.clone(); 7]), true, false),
+        (json!([call]), true, true),
+    ] {
+        let (url, join) = fake_http(move |_, _| {
+            let reply = json!({"message":{"tool_calls":calls},"done":true});
+            (200, "application/x-ndjson", format!("{reply}\n").into_bytes())
+        }, 1);
+        let mut cfg = Config::default();
+        cfg.ollama_url = url;
+        let defs = if planning { voice_core::tool_defs(&cfg) } else { vec![] };
+        let result = chat_stream(&client().unwrap(), &cfg, &[], &defs, |_| {}).await;
+        assert_eq!(result.is_ok(), expected);
+        if expected { assert_eq!(result.unwrap().tool_calls.len(), 1); }
+        join.join().unwrap();
+    }
+}
+
+#[tokio::test]
+async fn ollama_rejects_frames_after_completion_and_sanitizes_server_errors() {
+    for reply in [
+        "{\"done\":true}\n{\"message\":{\"content\":\"unexpected\"},\"done\":true}\n",
+        "{\"error\":\"sensitive server text\"}\n",
+    ] {
+        let (url, join) = fake_http(move |_, _| (200, "application/x-ndjson", reply.as_bytes().to_vec()), 1);
+        let mut cfg = Config::default();
+        cfg.ollama_url = url;
+        let err = chat_stream(&client().unwrap(), &cfg, &[], &[], |_| {}).await.unwrap_err().to_string();
+        assert!(!err.contains("sensitive server text"));
+        join.join().unwrap();
+    }
+}
