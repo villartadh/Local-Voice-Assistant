@@ -20,5 +20,5 @@ for i in $(seq 1 120); do
   sleep 2
 done
 [[ "$ready" = true ]] || { echo 'Kokoro readiness timed out'; exit 1; }
-cargo test --locked --manifest-path core/Cargo.toml --test live_tts -- --ignored --nocapture
+cargo test --locked --manifest-path core/Cargo.toml --test live_tts live_kokoro_audio -- --ignored --nocapture
 result=PASS
