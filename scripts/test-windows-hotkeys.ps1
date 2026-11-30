@@ -1,7 +1,8 @@
 # Hosted Windows desktop test only: real OS dispatch, not physical keyboard or audio.
-param([Parameter(Mandatory)][int]$ProcessId)
+param([Parameter(Mandatory)][int]$ProcessId, [ValidateSet('default','alternate')][string]$Profile='default')
 $ErrorActionPreference = 'Stop'
 if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or $env:OS -ne 'Windows_NT') { throw 'Requires disposable hosted Windows runner.' }
+if (-not ('VoiceHotkeyProbe' -as [type])) {
 Add-Type -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;
@@ -34,7 +35,8 @@ public static class VoiceHotkeyProbe {
   public static void Key(byte vk,bool down) { keybd_event(vk,0,down?0u:2u,UIntPtr.Zero); }
 }
 '@
-$report = [ordered]@{result='FAIL'; talk='NOT_TESTED'; dismiss='NOT_TESTED'; physical_keyboard='NOT_TESTED'; physical_microphone='NOT_TESTED'}
+}
+$report = [ordered]@{result='FAIL'; profile=$Profile; talk='NOT_TESTED'; dismiss='NOT_TESTED'; physical_keyboard='NOT_TESTED'; physical_microphone='NOT_TESTED'}
 if (-not [Environment]::UserInteractive -or -not [VoiceHotkeyProbe]::InputDesktop()) {
     $report.result = 'BLOCKED'; $report.reason = 'No interactive input desktop available'; return $report
 }
@@ -59,10 +61,10 @@ function Wait-Orb([bool]$Expected) {
     return $false
 }
 if ([VoiceHotkeyProbe]::Visible($ProcessId,'Local Voice Assistant')) { $report.reason='Orb unexpectedly visible at start'; return $report }
-Invoke-Chord 0x5A
+Invoke-Chord $(if ($Profile -eq 'alternate') {0x78} else {0x5A})
 if (-not (Wait-Orb $true)) { $report.talk='FAIL'; return $report }
 $report.talk='PASS'
-Invoke-Chord 0x58
+Invoke-Chord $(if ($Profile -eq 'alternate') {0x79} else {0x58})
 if (-not (Wait-Orb $false)) { $report.dismiss='FAIL'; return $report }
 $report.dismiss='PASS'
 $report.result='PASS'
