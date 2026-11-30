@@ -227,12 +227,12 @@ test('optional local speech provider can be selected and restored',async({page})
  await expect(page.getByLabel('Speech provider')).toHaveValue('chatterbox');
  await page.getByLabel('Speech provider').selectOption('kokoro');
  await page.getByLabel('Speech server URL').fill('http://127.0.0.1:8880');
- await page.getByLabel('Voice',{exact:true}).fill('af_heart');
+ await page.getByRole('textbox',{name:/^Voice\b/}).fill('af_heart');
  await page.getByRole('button',{name:'Save and check services'}).click();
  await expect(page.getByText('Kokoro health endpoint',{exact:true})).toBeVisible();
  await page.getByRole('button',{name:'Config',exact:true}).click();
  await expect(page.getByLabel('Speech provider')).toHaveValue('kokoro');
- await expect(page.getByLabel('Voice',{exact:true})).toHaveValue('af_heart');
+ await expect(page.getByRole('textbox',{name:/^Voice\b/})).toHaveValue('af_heart');
  await page.getByLabel('Speech provider').selectOption('chatterbox');
  await page.getByRole('button',{name:'Save settings'}).click();
  await expect(page.getByRole('status')).toContainText('Settings saved');
