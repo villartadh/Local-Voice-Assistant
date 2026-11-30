@@ -290,3 +290,21 @@ test('DOCX import extracts editable paragraphs without indexing automatically',a
  await page.getByRole('button',{name:'Add to knowledge'}).click();
  await expect(page.getByText('prices.docx',{exact:true})).toBeVisible();
 });
+
+test('PDF import previews embedded text and rejects an invalid PDF',async({page})=>{
+ const stream='BT /F1 12 Tf 72 720 Td (Shop price 25 pesos) Tj ET';
+ const objects=['<< /Type /Catalog /Pages 2 0 R >>','<< /Type /Pages /Kids [3 0 R] /Count 1 >>','<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>','<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>','<< /Length '+stream.length+' >>\nstream\n'+stream+'\nendstream'];
+ let pdf='%PDF-1.4\n';const offsets=[0];
+ for(let i=0;i<objects.length;i++){offsets.push(pdf.length);pdf+=(i+1)+' 0 obj\n'+objects[i]+'\nendobj\n';}
+ const xref=pdf.length;pdf+='xref\n0 6\n0000000000 65535 f \n'+offsets.slice(1).map(o=>String(o).padStart(10,'0')+' 00000 n \n').join('')+'trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF\n';
+ await page.goto('/?settings=1');
+ await page.getByRole('button',{name:'Knowledge',exact:true}).click();
+ await page.locator('input[type=file]').setInputFiles({name:'prices.pdf',mimeType:'application/pdf',buffer:Buffer.from(pdf)});
+ await expect(page.getByLabel('Source name')).toHaveValue('prices.pdf',{timeout:20000});
+ await expect(page.getByPlaceholder('Paste your notes here…')).toHaveValue('Shop price 25 pesos');
+ await expect(page.getByText('No sources yet.')).toBeVisible();
+ await page.locator('input[type=file]').setInputFiles({name:'broken.pdf',mimeType:'application/pdf',buffer:Buffer.from('broken')});
+ await expect(page.getByText('Invalid PDF header',{exact:false})).toBeVisible();
+ await expect(page.getByLabel('Source name')).toHaveValue('prices.pdf');
+ await expect(page.getByPlaceholder('Paste your notes here…')).toHaveValue('Shop price 25 pesos');
+});
