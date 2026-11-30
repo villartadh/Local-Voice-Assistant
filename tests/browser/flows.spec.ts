@@ -277,3 +277,16 @@ test('Windows UTF-16 knowledge import previews text before indexing',async({page
  await page.getByRole('button',{name:'Add to knowledge'}).click();
  await expect(page.getByText('shop-notes.txt',{exact:true})).toBeVisible();
 });
+
+test('DOCX import extracts editable paragraphs without indexing automatically',async({page})=>{
+ const {zipSync,strToU8}=await import('fflate');
+ const archive=zipSync({'word/document.xml':strToU8('<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Shop prices</w:t></w:r></w:p><w:p><w:r><w:t>₱25 &amp; up</w:t></w:r></w:p></w:body></w:document>')});
+ await page.goto('/?settings=1');
+ await page.getByRole('button',{name:'Knowledge',exact:true}).click();
+ await page.locator('input[type=file]').setInputFiles({name:'prices.docx',mimeType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',buffer:Buffer.from(archive)});
+ await expect(page.getByLabel('Source name')).toHaveValue('prices.docx');
+ await expect(page.getByPlaceholder('Paste your notes here…')).toHaveValue('Shop prices\n₱25 & up');
+ await expect(page.getByText('No sources yet.')).toBeVisible();
+ await page.getByRole('button',{name:'Add to knowledge'}).click();
+ await expect(page.getByText('prices.docx',{exact:true})).toBeVisible();
+});
