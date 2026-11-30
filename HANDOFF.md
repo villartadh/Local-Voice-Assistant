@@ -32,3 +32,6 @@ Speech provider PR #23 passed all five CI gates (run 46360677342; merged e724484
 
 ## Optional inference catalog
 PR #24 passed all five hosted jobs in run 46364484336 and merged at 3995440. The next increment checks the selected optional server's /v1/models catalog with a five-second deadline and bounded response, using exact model identity (not Ollama aliases). No prompt is sent; readiness is catalog evidence only, not proof of inference or physical UAT.
+
+## Bounded Ollama response increment
+Optional provider discovery PR #25 passed all five CI jobs (46366402411; merged 74dc908). This increment limits Ollama wire bytes and model tool calls before accumulation, rejects malformed tool lists and unsolicited calls during final text generation, rejects frames after completion and avoids exposing raw server error strings. Existing permission and approval checks remain in force. Mock regressions target those boundaries; no additional desktop permissions or stable promotion.

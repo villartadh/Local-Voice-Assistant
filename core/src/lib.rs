@@ -352,11 +352,28 @@ pub async fn chat_stream<F: FnMut(&str)>(
         .error_for_status()?
         .bytes_stream();
     let mut reader = Ndjson::default();
+    let mut total = 0usize;
     let mut answer = Message::text("assistant", "");
     let mut done = false;
     let mut take = |v: Value| -> Result<()> {
-        if let Some(error) = v.get("error").and_then(Value::as_str) {
-            bail!("Ollama: {error}");
+        if v.get("error").is_some_and(|value| !value.is_null()) {
+            bail!("Local Ollama server reported an error");
+        }
+        if done { bail!("Unexpected frame after Ollama completion"); }
+        if let Some(raw) = v.pointer("/message/tool_calls").filter(|v| !v.is_null()) {
+            let calls = raw.as_array().context("Invalid tool call list")?;
+            if !calls.is_empty() && tools.is_empty() {
+                bail!("Unexpected tool calls in a text-only reply");
+            }
+            if answer.tool_calls.len() + calls.len() > 6 {
+                bail!("Too many tool calls in one response");
+            }
+            for call in calls {
+                if serde_json::to_vec(call)?.len() > 32768 {
+                    bail!("Tool call exceeded size limit");
+                }
+            }
+            answer.tool_calls.extend(calls.iter().cloned());
         }
         if let Some(token) = v.pointer("/message/content").and_then(Value::as_str) {
             if answer.content.len() + token.len() > 32000 {
@@ -365,14 +382,14 @@ pub async fn chat_stream<F: FnMut(&str)>(
             answer.content.push_str(token);
             on_token(token);
         }
-        if let Some(calls) = v.pointer("/message/tool_calls").and_then(Value::as_array) {
-            answer.tool_calls.extend(calls.iter().cloned());
-        }
         done |= v.get("done").and_then(Value::as_bool).unwrap_or(false);
         Ok(())
     };
     while let Some(bytes) = stream.next().await {
-        for v in reader.push(&bytes?)? {
+        let bytes = bytes?;
+        total = total.saturating_add(bytes.len());
+        if total > 4 * 1024 * 1024 { bail!("Ollama response exceeded limit"); }
+        for v in reader.push(&bytes)? {
             take(v)?;
         }
     }
