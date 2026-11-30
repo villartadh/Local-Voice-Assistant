@@ -295,3 +295,42 @@ fn model_identifiers_reject_whitespace() {
     cfg.embedding_model = "some-model:cloud ".into();
     assert!(cfg.validate().is_err());
 }
+
+#[tokio::test]
+async fn optional_local_inference_streams_text_and_rejects_truncation() {
+    for complete in [true, false] {
+        let (url, join) = fake_http(move |path, body| {
+            assert_eq!(path, "/v1/chat/completions");
+            assert_eq!(body["model"], "local-test");
+            assert_eq!(body["messages"], json!([{"role":"user","content":"hi"}]));
+            assert!(body.get("tools").is_none());
+            let mut reply = b"data: {\"choices\":[{\"delta\":{\"content\":\"Hello\"},\"finish_reason\":null}]}\r\n\r\n".to_vec();
+            if complete {
+                reply.extend_from_slice(b"data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n");
+            }
+            (200, "text/event-stream", reply)
+        }, 1);
+        let mut cfg = Config::default();
+        cfg.inference_provider = "openai-local".into();
+        cfg.inference_url = url;
+        cfg.inference_model = "local-test".into();
+        let mut tokens = String::new();
+        let result = chat_stream(&client().unwrap(), &cfg, &[Message::text("user","hi")], &[], |t| tokens.push_str(t)).await;
+        assert_eq!(tokens, "Hello");
+        assert_eq!(result.is_ok(), complete);
+        join.join().unwrap();
+    }
+}
+
+#[tokio::test]
+async fn optional_inference_fails_closed_for_tools_and_remote_endpoints() {
+    let mut cfg = Config::default();
+    cfg.inference_provider = "openai-local".into();
+    cfg.inference_model = "local-test".into();
+    assert!(chat_stream(&client().unwrap(), &cfg, &[], &[json!({})], |_| {}).await.is_err());
+    let mut image = Message::text("user", "describe");
+    image.images.push("dummy".into());
+    assert!(chat_stream(&client().unwrap(), &cfg, &[image], &[], |_| {}).await.is_err());
+    cfg.inference_url = "http://example.com".into();
+    assert!(cfg.validate().is_err());
+}
