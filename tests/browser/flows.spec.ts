@@ -237,3 +237,20 @@ test('optional local speech provider can be selected and restored',async({page})
  await page.getByRole('button',{name:'Save settings'}).click();
  await expect(page.getByRole('status')).toContainText('Settings saved');
 });
+
+test('optional inference provider is explicit and text-only',async({page})=>{
+ await page.goto('/?settings=1');
+ await expect(page.getByLabel('Inference provider')).toHaveValue('ollama');
+ await page.getByLabel('Inference provider').selectOption('openai-local');
+ await page.getByLabel('Local inference URL').fill('http://127.0.0.1:8080');
+ await page.getByLabel('Local inference model').fill('local-test');
+ await expect(page.getByText('No automatic fallback.',{exact:false})).toBeVisible();
+ await page.getByRole('button',{name:'Save settings'}).click();
+ await expect(page.getByRole('status')).toContainText('Settings saved');
+ await page.getByRole('button',{name:'Setup',exact:true}).click();
+ await expect(page.getByText('Optional text-only inference is selected in Config.',{exact:false})).toBeVisible();
+ await page.getByRole('button',{name:'Config',exact:true}).click();
+ await expect(page.getByLabel('Local inference model')).toHaveValue('local-test');
+ await page.getByLabel('Inference provider').selectOption('ollama');
+ await expect(page.getByLabel('Local inference model')).toHaveCount(0);
+});

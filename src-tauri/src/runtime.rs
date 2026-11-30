@@ -479,7 +479,7 @@ impl Engine {
         messages.extend(self.0.history.lock().unwrap().iter().cloned());
         messages.push(Message::text("user", &text));
         // Separate tool planning from spoken streaming, so interim tool plans are never read aloud.
-        let tools = voice_core::tool_defs(&cfg);
+        let tools = if cfg.inference_provider == "ollama" { voice_core::tool_defs(&cfg) } else { vec![] };
         if !tools.is_empty() {
             let mut planning = messages.clone();
             planning.insert(1,Message::text("system","Tool planning only: call an available tool if needed to answer the user's request. Otherwise reply READY. Do not invent tool results."));

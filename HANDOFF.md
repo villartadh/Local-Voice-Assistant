@@ -26,3 +26,6 @@ Use short-lived feature branches and reviewed PRs. Main is the integration branc
 
 ## Optional local speech provider increment
 Chatterbox remains the default, including legacy settings. Kokoro-compatible servers may be selected explicitly with a server-specific voice and loopback URL; no automatic installation, cloud fallback or live-model compatibility is claimed. Roll back by selecting Chatterbox and restoring its URL/voice. Mock API and UI gates are engineering evidence only.
+
+## Optional local inference increment
+Speech provider PR #23 passed all five CI gates (run 46360677342; merged e724484); real speech quality remains unverified. The optional OpenAI-compatible inference adapter is text-only, explicitly selected from Config with a separate loopback URL and model. No tool, image or knowledge execution through that provider, no cloud fallback, and no live server or readiness claim. Ollama remains default; switch back in Config to restore its capabilities. Mock SSE checks cover complete and truncated streams, unsupported tools and remote endpoints. Physical UAT remains pending.
