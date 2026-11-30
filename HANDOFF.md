@@ -3,7 +3,7 @@
 Windows 11 x64 is the primary release target for this milestone. Windows-first offline desktop assistant using Tauri 2 + Rust + React. Preserve user-facing phases, explicit permission prompts, loopback-only endpoints, short-lived conversation history, ordered reply playback, local SQLite knowledge, and text fallback. Preserve macOS/Linux platform adapters and core regressions, but defer native packaging and device acceptance on those platforms.
 
 ## Candidate identity
-- Version: 0.6.0 (LDC engineering candidate merged; no accepted baseline). Previous 0.5.0 candidate preserved at 7937735.
+- Version: 0.7.0 (consolidated Windows candidate under review; no accepted baseline). Previous 0.5.0 candidate preserved at 7937735.
 - Repository: villartadh/Local-Voice-Assistant (public; source initially published at 5402243; Windows build fix merged at f6a928b; installer smoke merged at 0cfbc4a).
 - Evidence: docs/ENGINEERING-v0.1.1.md; previous candidate remains in Git history and separate source archive.
 - Development environment: Node 24, Rust stable; Linux UI/core test environment. Real user Windows 11 hardware acceptance is separate.
@@ -44,3 +44,6 @@ The corrected Windows text-import browser suite passed all 22 workflows in run 4
 
 ## PDF knowledge import
 PR #27 and #28 passed all five hosted gates (46376444550 and 46376904496; merges 8806f53 and 8cb1465). PDF text extraction uses pinned PDF.js 6.5.438 (Apache-2.0), explicit bundled worker, 5 MB input, 100 pages, 15-second deadline and 1 MB UTF-8 output. External fetch, WASM, XFA and font rendering are not used; no OCR, passwords, annotations or images are supported. No automatic indexing. Local frontend regression and build passed; hosted browser PDF fixture and native installer gate pending. Physical Windows/WebView2 and diverse real document acceptance remain pending.
+
+## v0.7.0 consolidated candidate
+PDF import PR #29 passed all five gates (46379914173, merge c56abf2). Candidate version synchronized across frontend, Rust and installer metadata. Features: optional Kokoro speech and local text inference, read-only model discovery, bounded Ollama responses, Windows UTF-16/DOCX/PDF knowledge imports. Preserve v0.6.0 history and artifacts; fresh full CI and exact integrated-main artifact evidence required. Physical Windows 11 acceptance remains open; see docs/UAT.md.

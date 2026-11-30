@@ -28,3 +28,12 @@ Primary release gate: run all cases against the precise packaged version, Window
 - [ ] 100%, 125%, 150% display scaling; primary/secondary monitor positioning; no clipped controls.
 - [ ] Test with real network disconnected after model caching; no unexpected outbound traffic.
 - [ ] Measure time to transcript, first displayed token, first spoken sentence, full playback, peak RAM and VRAM.
+
+## v0.7.0 additional acceptance
+- [ ] Chatterbox remains default after upgrading from a prior config. Explicitly choose Kokoro-compatible local speech, configure its server and voice, test actual speech and cancellation, then switch back to Chatterbox. Missing or malformed audio fails to text without a remote fallback.
+- [ ] Ollama remains default after upgrade. Choose optional OpenAI-compatible local text inference, verify exact model catalog and real conversation. Missing model, stopped server, malformed stream, cancel/restart, and disabled tool/vision/knowledge execution must behave as documented. Switch back to Ollama and verify tools work again with existing approvals.
+- [ ] Load small UTF-8 and BOM-marked UTF-16 LE/BE files with Filipino characters and peso signs. Preview, edit, explicitly index, then query. Reject malformed or oversized input without replacing the existing draft.
+- [ ] Import a real DOCX and a PDF containing embedded text. Verify readable paragraph/page ordering, preview and indexing only after explicit action. Reject invalid, encrypted, oversized, empty or scanned-only PDFs; verify no OCR claim and no outbound connection. Check PDF worker in packaged WebView2 while offline.
+- [ ] Upgrade from a backed-up previous candidate. Preserve configuration and indexed knowledge. Restore the backup only after quitting the app. Do not promote stable if any required physical case remains blocked.
+
+Record each physical case as PASS, FAIL, or BLOCKED, with the exact candidate source, installer digest, Windows build, selected model versions, hardware, and measured latency. Do not include private document text or recordings in shared evidence.
