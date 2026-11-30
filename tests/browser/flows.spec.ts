@@ -221,3 +221,19 @@ test('runtime diagnostic preview explicitly distinguishes simulated counters',as
  await expect(page.getByText('Simulated preview — no native runtime connected.',{exact:false})).toBeVisible();
  await expect(page.getByText('Audio chunks produced',{exact:true})).toBeVisible();
 });
+
+test('optional local speech provider can be selected and restored',async({page})=>{
+ await page.goto('/?settings=1&setup=1');
+ await expect(page.getByLabel('Speech provider')).toHaveValue('chatterbox');
+ await page.getByLabel('Speech provider').selectOption('kokoro');
+ await page.getByLabel('Speech server URL').fill('http://127.0.0.1:8880');
+ await page.getByRole('textbox',{name:/^Voice\b/}).fill('af_heart');
+ await page.getByRole('button',{name:'Save and check services'}).click();
+ await expect(page.getByText('Kokoro health endpoint',{exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'Config',exact:true}).click();
+ await expect(page.getByLabel('Speech provider')).toHaveValue('kokoro');
+ await expect(page.getByRole('textbox',{name:/^Voice\b/})).toHaveValue('af_heart');
+ await page.getByLabel('Speech provider').selectOption('chatterbox');
+ await page.getByRole('button',{name:'Save settings'}).click();
+ await expect(page.getByRole('status')).toContainText('Settings saved');
+});

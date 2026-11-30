@@ -130,6 +130,7 @@ async fn validates_wav_shape() {
         |path, body| {
             assert_eq!(path, "/v1/audio/speech");
             assert_eq!(body["response_format"], "wav");
+            assert_eq!(body["model"], "chatterbox");
             (200, "audio/wav", b"RIFF\x26\x00\x00\x00WAVEfmt \x10\x00\x00\x00\x01\x00\x01\x00\x80\x3e\x00\x00\x00\x7d\x00\x00\x02\x00\x10\x00data\x02\x00\x00\x00\x00\x00".to_vec())
         },
         1,
@@ -137,6 +138,33 @@ async fn validates_wav_shape() {
     let mut c = Config::default();
     c.tts_url = url;
     assert!(speech(&client().unwrap(), &c, "hi").await.is_ok());
+    join.join().unwrap();
+}
+#[test]
+fn speech_provider_is_backward_compatible_and_allowlisted() {
+    let mut cfg: Config = serde_json::from_value(json!({})).unwrap();
+    assert_eq!(cfg.speech_model().unwrap(), "chatterbox");
+    cfg.tts_provider = "kokoro".to_owned();
+    assert!(cfg.validate().is_ok());
+    cfg.tts_provider = "arbitrary".to_owned();
+    assert!(cfg.validate().is_err());
+}
+
+#[tokio::test]
+async fn sends_selected_kokoro_provider_and_voice() {
+    let (url, join) = fake_http(
+        |path, body| {
+            assert_eq!(path, "/v1/audio/speech");
+            assert_eq!(body, json!({"model":"kokoro","input":"hi","voice":"af_heart","response_format":"wav"}));
+            (200, "audio/wav", b"RIFF\x26\x00\x00\x00WAVEfmt \x10\x00\x00\x00\x01\x00\x01\x00\x80\x3e\x00\x00\x00\x7d\x00\x00\x02\x00\x10\x00data\x02\x00\x00\x00\x00\x00".to_vec())
+        },
+        1,
+    );
+    let mut cfg = Config::default();
+    cfg.tts_url = url;
+    cfg.tts_provider = "kokoro".into();
+    cfg.voice = "af_heart".into();
+    assert!(speech(&client().unwrap(), &cfg, "hi").await.is_ok());
     join.join().unwrap();
 }
 #[tokio::test]

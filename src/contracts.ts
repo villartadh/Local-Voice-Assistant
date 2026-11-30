@@ -1,6 +1,6 @@
 export type Config = {
  whisper_model:string;language:string;microphone_name:string;hotkey_profile:string;ollama_url:string;chat_model:string;embedding_model:string;vision_model:string;
- tts_url:string;voice:string;tts_enabled:boolean;system_prompt:string;tools:Record<string,boolean>;allow_browser:boolean;
+ tts_url:string;tts_provider:"chatterbox"|"kokoro";voice:string;tts_enabled:boolean;system_prompt:string;tools:Record<string,boolean>;allow_browser:boolean;
 }
 export type KnowledgeSource={name:string;chunks:number;model:string;revision:number;model_digest:string;dimensions:number;indexed_bytes:number};
 export type KnowledgeRef={source:string;chunk:number;score:number};
@@ -36,7 +36,7 @@ export type Approval={nonce:number;tool:string;description:string};
 export type ToolOutcome={name:string;status:'completed'|'not_completed'};
 export const defaultConfig:Config={
  whisper_model:'',language:'auto',microphone_name:'',hotkey_profile:'ctrl-alt-z-x',ollama_url:'http://127.0.0.1:11434',chat_model:'qwen3:4b',embedding_model:'nomic-embed-text',
- vision_model:'llava',tts_url:'http://127.0.0.1:8000',voice:'default',tts_enabled:true,
+ vision_model:'llava',tts_url:'http://127.0.0.1:8000',tts_provider:'chatterbox',voice:'default',tts_enabled:true,
  system_prompt:'You are a helpful private local voice assistant. Give concise spoken answers.',
  tools:{current_time:true,search_knowledge:true,read_clipboard:false,take_screenshot:false,open_url:false,running_apps:false},allow_browser:false
 };
@@ -84,7 +84,7 @@ export function setupReadiness(config:Config,health:Diagnostics|null) {
   {name:'Chat model',status:model(config.chat_model),hint:config.chat_model},
   {name:'Embedding model',status:config.tools.search_knowledge?model(config.embedding_model):'disabled',hint:'Required for knowledge search only.'},
   {name:'Vision model',status:config.tools.take_screenshot?model(config.vision_model):'disabled',hint:'Required for approved screenshot analysis only.'},
-  {name:'Chatterbox health endpoint',status:!config.tts_enabled?'disabled':health?.tts_health_endpoint_ok?'available':'unconfirmed',hint:'Needed for voice output. Turn it off to use text-only replies.'}
+  {name:config.tts_provider==='kokoro'?'Kokoro health endpoint':'Chatterbox health endpoint',status:!config.tts_enabled?'disabled':health?.tts_health_endpoint_ok?'available':'unconfirmed',hint:'Needed for voice output. Turn it off to use text-only replies.'}
  ];
  return {checks,textReady:health?.ollama_reachable===true&&model(config.chat_model)==='available',voiceInputReady:file==='available',voiceOutputConfirmed:config.tts_enabled&&health?.tts_health_endpoint_ok===true};
 }
