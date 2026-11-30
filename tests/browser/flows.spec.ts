@@ -272,7 +272,7 @@ test('Windows UTF-16 knowledge import previews text before indexing',async({page
  await page.getByRole('button',{name:'Knowledge',exact:true}).click();
  await page.locator('input[type=file]').setInputFiles({name:'shop-notes.txt',mimeType:'text/plain',buffer:Buffer.concat([Buffer.from([0xff,0xfe]),Buffer.from('Kumusta! ₱25','utf16le')])});
  await expect(page.getByLabel('Source name')).toHaveValue('shop-notes.txt');
- await expect(page.getByLabel('Text',{exact:true})).toHaveValue('Kumusta! ₱25');
+ await expect(page.getByPlaceholder('Paste your notes here…')).toHaveValue('Kumusta! ₱25');
  await expect(page.getByText('No sources yet.')).toBeVisible();
  await page.getByRole('button',{name:'Add to knowledge'}).click();
  await expect(page.getByText('shop-notes.txt',{exact:true})).toBeVisible();
