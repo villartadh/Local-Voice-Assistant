@@ -214,3 +214,10 @@ test('orb shows retrieved references only for the current simulated turn',async(
  await page.getByRole('button',{name:'Clear conversation'}).click();
  await expect(page.getByText('Retrieved sources',{exact:true})).toHaveCount(0);
 });
+test('runtime diagnostic preview explicitly distinguishes simulated counters',async({page})=>{
+ await page.goto('/?settings=1');
+ await page.getByRole('button',{name:'Diagnostics',exact:true}).click();
+ await page.getByRole('button',{name:'Refresh runtime counts'}).click();
+ await expect(page.getByText('Simulated preview — no native runtime connected.',{exact:false})).toBeVisible();
+ await expect(page.getByText('Audio chunks produced',{exact:true})).toBeVisible();
+});

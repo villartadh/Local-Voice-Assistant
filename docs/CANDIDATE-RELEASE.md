@@ -17,6 +17,6 @@ Candidate packaging procedure:
    and a backup of user data available. Do not publish a stable release.
 6. Perform the separate physical Windows 11 tests in UAT.md before any promotion.
 
-Current engineering version remains 0.5.0 until the v0.6.0 candidate changes pass CI.
+The v0.6.0 candidate version is synchronized; fresh CI and exact integrated installer evidence are required before engineering acceptance.
 The installer smoke test is engineering evidence only, not proof of actual microphone,
 hotkeys, playback, local models or hardware acceptance.
