@@ -35,3 +35,6 @@ PR #24 passed all five hosted jobs in run 46364484336 and merged at 3995440. The
 
 ## Bounded Ollama response increment
 Optional provider discovery PR #25 passed all five CI jobs (46366402411; merged 74dc908). This increment limits Ollama wire bytes and model tool calls before accumulation, rejects malformed tool lists and unsolicited calls during final text generation, rejects frames after completion and avoids exposing raw server error strings. Existing permission and approval checks remain in force. Mock regressions target those boundaries; no additional desktop permissions or stable promotion.
+
+## Windows text import compatibility
+PR #26 passed all five hosted gates (46368630702, merge 301f3c0). The knowledge importer now accepts strict UTF-8 and BOM-marked UTF-16 LE/BE, including Windows text and Filipino/Philippine peso characters. Raw and decoded UTF-8 size limits both apply. Invalid encoding, binary controls and empty content fail without replacing the draft. Import only previews editable text; indexing still requires the explicit Add action. PDF/DOCX extraction remains pending. No stable promotion.
