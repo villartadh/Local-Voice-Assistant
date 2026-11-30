@@ -30,6 +30,7 @@ $report = [ordered]@{
     note = 'Disposable Windows runner; actual Windows 11 client hardware, AI models, microphone and playback are not tested.'
 }
 $app = $null
+$configFixture = $null
 $failure = $null
 
 function Invoke-QuietInstaller([string]$Executable, [string]$Arguments) {
@@ -120,6 +121,11 @@ try {
         if (Test-Path -LiteralPath $fixture) { Remove-Item -LiteralPath $fixture -Recurse -Force }
     }
 
+    # Do not touch an existing user configuration, even on a disposable runner.
+    if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or -not $env:APPDATA) { throw 'Hosted disposable config test required.' }
+    $configPath = Join-Path $env:APPDATA 'com.localvoice.assistant/config.json'
+    if (Test-Path -LiteralPath $configPath) { throw 'Unexpected pre-existing application configuration.' }
+
     # Native startup with the actual installed executable, no AI models or microphone.
     $app = Start-Process -FilePath $binary -WorkingDirectory $installRoot -PassThru
     $deadline = [DateTime]::UtcNow.AddSeconds(60)
@@ -145,6 +151,44 @@ try {
     $report.native_hotkeys = $shortcutResult
     if ($shortcutResult.result -eq 'FAIL') { throw 'Native shortcut show/dismiss failed.' }
 
+    # Controlled restart with a synthetic valid configuration; no model paths,
+    # secrets or real user data. Do not claim a UI save test.
+    Stop-Process -Id $app.Id -Force
+    if (-not $app.WaitForExit(10000)) { throw 'First instance did not exit.' }
+    if (Test-Path -LiteralPath $configPath) { throw 'Unexpected config created during first launch.' }
+    New-Item -ItemType Directory -Force (Split-Path -Parent $configPath) | Out-Null
+    $configFixture = $configPath
+    Set-Content -LiteralPath $configFixture -Encoding utf8NoBOM -Value '{"hotkey_profile":"ctrl-alt-f9-f10"}'
+    $validHash = (Get-FileHash -LiteralPath $configFixture).Hash
+    $app = Start-Process -FilePath $binary -WorkingDirectory $installRoot -PassThru
+    Start-Sleep -Seconds 5
+    $app.Refresh()
+    if ($app.HasExited) { throw 'Configured restart exited early.' }
+    $alternate = & "$PSScriptRoot/test-windows-hotkeys.ps1" -ProcessId $app.Id -Profile alternate
+    $report.alternate_hotkeys = $alternate
+    if ($alternate.result -eq 'FAIL') { throw 'Alternate shortcut profile failed after restart.' }
+    if ([VoiceHotkeyProbe]::Visible($app.Id,'Voice Assistant Settings')) { throw 'Valid configuration unexpectedly opened Settings.' }
+    if ((Get-FileHash -LiteralPath $configFixture).Hash -ne $validHash) { throw 'Startup modified existing configuration.' }
+    $report.engineering.configured_restart = 'PASS'
+
+    Stop-Process -Id $app.Id -Force
+    if (-not $app.WaitForExit(10000)) { throw 'Configured instance did not exit.' }
+    Set-Content -LiteralPath $configFixture -Encoding utf8NoBOM -Value '{invalid synthetic configuration'
+    $corruptHash = (Get-FileHash -LiteralPath $configFixture).Hash
+    $app = Start-Process -FilePath $binary -WorkingDirectory $installRoot -PassThru
+    $deadline = [DateTime]::UtcNow.AddSeconds(60)
+    $recoveryVisible = $false
+    while ([DateTime]::UtcNow -lt $deadline) {
+        Start-Sleep -Milliseconds 500
+        $app.Refresh()
+        if ($app.HasExited) { throw 'Corrupt configuration caused startup exit.' }
+        if ($app.MainWindowTitle -eq 'Voice Assistant Settings') { $recoveryVisible=$true; break }
+    }
+    if (-not $recoveryVisible) { throw 'Corrupt configuration did not open recovery Settings.' }
+    if ((Get-FileHash -LiteralPath $configFixture).Hash -ne $corruptHash) { throw 'Corrupt configuration was silently overwritten.' }
+    $report.engineering.corrupt_config_recovery = 'PASS'
+
+
 } catch {
     $failure = $_.Exception.Message
 } finally {
@@ -155,6 +199,7 @@ try {
             $app.WaitForExit(10000) | Out-Null
         }
     }
+    if ($configFixture -and (Test-Path -LiteralPath $configFixture)) { Remove-Item -LiteralPath $configFixture -Force }
     # Attempt cleanup even if startup failed, but only in this isolated install path.
     $uninstaller = Join-Path $installRoot 'uninstall.exe'
     if (Test-Path -LiteralPath $uninstaller -PathType Leaf) {
