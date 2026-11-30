@@ -1,0 +1,25 @@
+name: Live local speech acceptance
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/live-speech.yml'
+      - 'scripts/test-live-kokoro.sh'
+      - 'core/tests/live_tts.rs'
+permissions:
+  contents: read
+jobs:
+  linux-live-kokoro:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Real Kokoro speech generation
+        run: bash scripts/test-live-kokoro.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: live-kokoro-evidence
+          path: evidence/live-kokoro.json
+          if-no-files-found: warn
