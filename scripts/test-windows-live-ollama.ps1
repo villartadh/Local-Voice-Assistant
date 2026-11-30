@@ -1,4 +1,4 @@
-param([scriptblock]$AfterReady)
+param([scriptblock]$AfterReady, [switch]$Knowledge)
 # Disposable hosted Windows runner; external downloads only during provisioning.
 $ErrorActionPreference = 'Stop'
 if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or $env:OS -ne 'Windows_NT') { throw 'Hosted Windows required' }
@@ -42,6 +42,18 @@ try {
         $report.mode = "standalone"
         cargo test --locked --manifest-path core/Cargo.toml --test live_ollama -- --ignored --nocapture
         if ($LASTEXITCODE -ne 0) { throw 'Live model inference failed' }
+    }
+    if ($Knowledge) {
+        $report.knowledge = [ordered]@{ model='nomic-embed-text:latest'; manifest_sha256='0a109f422b47e3a30ba2b10eca18548e944e8a23073ee3f3e947efcf3c45e59f'; result='FAIL' }
+        & $exe pull $report.knowledge.model
+        if ($LASTEXITCODE -ne 0) { throw 'Embedding model pull failed' }
+        $models = Invoke-RestMethod -Uri "$env:VOICE_UAT_OLLAMA_URL/api/tags" -TimeoutSec 10
+        $matching = @($models.models | Where-Object { $_.name -eq $report.knowledge.model -and $_.digest -eq $report.knowledge.manifest_sha256 })
+        if ($matching.Count -ne 1) { throw 'Pinned embedding model manifest mismatch' }
+        $env:VOICE_UAT_RAG_DB = Join-Path $dir 'knowledge.sqlite'
+        cargo test --locked --manifest-path core/Cargo.toml --test live_rag -- --ignored --nocapture
+        if ($LASTEXITCODE -ne 0) { throw 'Live knowledge acceptance failed' }
+        $report.knowledge.result = 'PASS'
     }
     $report.result='PASS'
 } finally {
