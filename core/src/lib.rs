@@ -644,6 +644,17 @@ pub fn sentence_chunks(buffer: &mut String, flush: bool) -> Vec<String> {
                 break;
             }
         }
+        // Prefer a natural clause boundary once enough speech has accumulated.
+        // Keep the existing sentence and hard-length fallbacks.
+        if end.is_none() && chars.len() >= 120 {
+            end = chars.iter().enumerate().take(120).skip(79)
+                .filter(|(i, (_, c))| {
+                    matches!(c, ',' | ';' | ':')
+                        && chars.get(i + 1).map(|(_, next)| next.is_whitespace()).unwrap_or(false)
+                })
+                .last()
+                .map(|(_, (offset, c))| offset + c.len_utf8());
+        }
         if end.is_none() && chars.len() >= 240 {
             end = chars
                 .iter()
@@ -768,6 +779,20 @@ mod tests {
             vec!["Hello Dr. Cruz.", "Kumusta?"]
         );
         assert_eq!(sentence_chunks(&mut s, true), vec!["Huling salita"]);
+    }
+    #[test]
+    fn long_clause_streams_before_sentence_end() {
+        let prefix = format!("{},", "salita ".repeat(13).trim_end());
+        let suffix = " patuloy ang paliwanag sa susunod na bahagi";
+        let mut text = format!("{prefix}{suffix}");
+        assert_eq!(sentence_chunks(&mut text, false), vec![prefix]);
+        assert_eq!(sentence_chunks(&mut text, true), vec![suffix.trim()]);
+    }
+    #[test]
+    fn short_clause_and_numeric_punctuation_stay_intact() {
+        let mut text = "The price is 1,250.50 pesos, including tax".to_owned();
+        assert!(sentence_chunks(&mut text, false).is_empty());
+        assert_eq!(sentence_chunks(&mut text, true), vec!["The price is 1,250.50 pesos, including tax"]);
     }
     #[test]
     fn partial_sentence() {
