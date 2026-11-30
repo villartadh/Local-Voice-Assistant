@@ -1,3 +1,4 @@
+param([scriptblock]$AfterReady)
 # Disposable hosted Windows runner; external downloads only during provisioning.
 $ErrorActionPreference = 'Stop'
 if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or $env:OS -ne 'Windows_NT') { throw 'Hosted Windows required' }
@@ -34,8 +35,14 @@ try {
     $models = Invoke-RestMethod -Uri "$env:VOICE_UAT_OLLAMA_URL/api/tags" -TimeoutSec 10
     $matching = @($models.models | Where-Object { $_.name -eq $report.model -and $_.digest -eq $report.model_manifest_sha256 })
     if ($matching.Count -ne 1) { throw 'Pinned local model manifest mismatch' }
-    cargo test --locked --manifest-path core/Cargo.toml --test live_ollama -- --ignored --nocapture
-    if ($LASTEXITCODE -ne 0) { throw 'Live model inference failed' }
+    if ($AfterReady) {
+        $report.mode = "pipeline_service"
+        & $AfterReady
+    } else {
+        $report.mode = "standalone"
+        cargo test --locked --manifest-path core/Cargo.toml --test live_ollama -- --ignored --nocapture
+        if ($LASTEXITCODE -ne 0) { throw 'Live model inference failed' }
+    }
     $report.result='PASS'
 } finally {
     if ($server -and -not $server.HasExited) { Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue; $server.WaitForExit(10000) | Out-Null }

@@ -1,3 +1,4 @@
+param([scriptblock]$AfterReady)
 $ErrorActionPreference = 'Stop'
 if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or $env:OS -ne 'Windows_NT') { throw 'Disposable hosted Windows required' }
 $report = [ordered]@{schema=1; source_revision=(git rev-parse HEAD).Trim(); run_id=$env:GITHUB_RUN_ID; package='chatterbox-tts==0.1.7'; model_revision='5bb1f6ee58e50c3b8d408bc82a6d3740c2db6e18'; result='FAIL'; physical_playback='NOT_TESTED'; server='test-only loopback adapter'}
@@ -29,8 +30,14 @@ try {
         Start-Sleep -Seconds 1
     }
     if (-not $ready) { throw 'Chatterbox readiness timeout' }
-    cargo test --locked --manifest-path core/Cargo.toml --test live_tts live_chatterbox_audio -- --ignored --nocapture
-    if ($LASTEXITCODE -ne 0) { throw 'Live Chatterbox inference failed' }
+    if ($AfterReady) {
+        $report.mode = "pipeline_service"
+        & $AfterReady
+    } else {
+        $report.mode = "standalone"
+        cargo test --locked --manifest-path core/Cargo.toml --test live_tts live_chatterbox_audio -- --ignored --nocapture
+        if ($LASTEXITCODE -ne 0) { throw 'Live Chatterbox inference failed' }
+    }
     $report.result='PASS'
 } finally {
     if ($server -and -not $server.HasExited) { Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue; $server.WaitForExit(10000) | Out-Null }

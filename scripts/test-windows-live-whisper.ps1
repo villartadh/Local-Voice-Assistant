@@ -1,3 +1,4 @@
+param([switch]$Pipeline)
 # Real native Whisper, synthetic nonprivate Windows SAPI speech. Hosted runner only.
 $ErrorActionPreference = 'Stop'
 if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or $env:OS -ne 'Windows_NT') {
@@ -21,7 +22,8 @@ try {
     $stream.Format = $format
     $stream.Open($wav, 3, $false)
     $voice.AudioOutputStream = $stream
-    $voice.Speak('This is a voice assistant test. The voice assistant is ready.') | Out-Null
+    $phrase = if ($Pipeline) { 'What is six times seven? Answer with only the number.' } else { 'This is a voice assistant test. The voice assistant is ready.' }
+    $voice.Speak($phrase) | Out-Null
     $stream.Close()
     $stream = $null
     $bytes = [IO.File]::ReadAllBytes($wav)
@@ -44,7 +46,9 @@ try {
     $env:VOICE_UAT_PCM = Join-Path $dir 'speech.pcm'
     [IO.File]::WriteAllBytes($env:VOICE_UAT_PCM, $pcm)
     $env:VOICE_UAT_WHISPER_MODEL = $model
-    cargo test --locked --manifest-path src-tauri/Cargo.toml live_whisper_synthetic_speech -- --ignored --nocapture
+    $test = if ($Pipeline) { "live_voice_pipeline" } else { "live_whisper_synthetic_speech" }
+    $report.test = $test
+    cargo test --locked --manifest-path src-tauri/Cargo.toml $test -- --ignored --nocapture
     if ($LASTEXITCODE -ne 0) { throw 'Live native Whisper test failed' }
     $report.result = 'PASS'
 } finally {

@@ -32,8 +32,8 @@ else:
                 if self.path != "/v1/audio/speech" or not 0 < n <= 4096:
                     raise ValueError("invalid request")
                 request = json.loads(self.rfile.read(n))
-                if request != {"model": "chatterbox", "voice": "default",
-                               "input": "The local voice assistant is ready.", "response_format": "wav"}:
+                if request.get("input") not in ("The local voice assistant is ready.", "42", "42.") or request != {"model": "chatterbox", "voice": "default",
+                               "input": request.get("input"), "response_format": "wav"}:
                     raise ValueError("unexpected synthetic request")
                 with torch.inference_mode():
                     samples = model.generate(request["input"]).detach().cpu().flatten()
