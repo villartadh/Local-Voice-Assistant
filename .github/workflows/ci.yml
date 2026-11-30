@@ -53,6 +53,17 @@ jobs:
         shell: pwsh
         run: ./scripts/prepare-windows-build.ps1
       - run: cargo test --locked --manifest-path src-tauri/Cargo.toml
+      - name: Real native Whisper with synthetic Windows speech
+        shell: pwsh
+        timeout-minutes: 10
+        run: ./scripts/test-windows-live-whisper.ps1
+      - name: Upload live Whisper evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-live-whisper-evidence
+          path: evidence/windows-live-whisper.json
+          if-no-files-found: warn
       - run: npm run tauri -- build --bundles nsis
       - name: Verify installed Windows application
         shell: pwsh
