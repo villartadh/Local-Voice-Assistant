@@ -29,3 +29,6 @@ Chatterbox remains the default, including legacy settings. Kokoro-compatible ser
 
 ## Optional local inference increment
 Speech provider PR #23 passed all five CI gates (run 46360677342; merged e724484); real speech quality remains unverified. The optional OpenAI-compatible inference adapter is text-only, explicitly selected from Config with a separate loopback URL and model. No tool, image or knowledge execution through that provider, no cloud fallback, and no live server or readiness claim. Ollama remains default; switch back in Config to restore its capabilities. Mock SSE checks cover complete and truncated streams, unsupported tools and remote endpoints. Physical UAT remains pending.
+
+## Optional inference catalog
+PR #24 passed all five hosted jobs in run 46364484336 and merged at 3995440. The next increment checks the selected optional server's /v1/models catalog with a five-second deadline and bounded response, using exact model identity (not Ollama aliases). No prompt is sent; readiness is catalog evidence only, not proof of inference or physical UAT.

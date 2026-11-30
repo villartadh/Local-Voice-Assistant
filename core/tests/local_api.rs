@@ -334,3 +334,26 @@ async fn optional_inference_fails_closed_for_tools_and_remote_endpoints() {
     cfg.inference_url = "http://example.com".into();
     assert!(cfg.validate().is_err());
 }
+
+#[tokio::test]
+async fn optional_catalog_is_read_only_and_rejects_bad_shapes() {
+    for (payload, expected) in [
+        (json!({"data":[{"id":"local-test"},{"id":"other"}]}), true),
+        (json!({"data":[{"id":123}]}), false),
+        (json!({"models":[]}), false),
+    ] {
+        let (url, join) = fake_http(move |path, body| {
+            assert_eq!(path, "/v1/models");
+            assert!(body.is_null());
+            (200, "application/json", serde_json::to_vec(&payload).unwrap())
+        }, 1);
+        let mut cfg = Config::default();
+        cfg.inference_provider = "openai-local".into();
+        cfg.inference_url = url;
+        cfg.inference_model = "local-test".into();
+        let result = voice_core::local_inference_models(&client().unwrap(), &cfg).await;
+        assert_eq!(result.is_ok(), expected);
+        if expected { assert_eq!(result.unwrap(), vec!["local-test", "other"]); }
+        join.join().unwrap();
+    }
+}

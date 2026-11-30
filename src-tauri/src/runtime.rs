@@ -728,11 +728,15 @@ async fn diagnostics_for_config(c: &Config) -> Result<Value, String> {
             .map(|r| r.status().is_success())
             .unwrap_or(false)
     };
-    let (models, tts_health) = tokio::join!(model_task, tts_task);
+    let inference_task = async {
+        if c.inference_provider != "openai-local" { return None; }
+        voice_core::local_inference_models(&http, c).await.ok()
+    };
+    let (models, tts_health, inference_models) = tokio::join!(model_task, tts_task, inference_task);
     let whisper = std::path::Path::new(&c.whisper_model).is_file();
     Ok(
         json!({"whisper_file_exists":whisper,"ollama_reachable":models.is_some(),"available_models":models.unwrap_or_default(),
-        "tts_health_endpoint_ok":tts_health,"version":env!("CARGO_PKG_VERSION"),"platform":std::env::consts::OS,"strict_loopback":true}),
+        "inference_catalog_ok":inference_models.is_some(),"inference_models":inference_models.unwrap_or_default(),"tts_health_endpoint_ok":tts_health,"version":env!("CARGO_PKG_VERSION"),"platform":std::env::consts::OS,"strict_loopback":true}),
     )
 }
 // Discovery is read-only. It checks the draft config, not the saved config.

@@ -385,6 +385,32 @@ pub async fn chat_stream<F: FnMut(&str)>(
     }
     Ok(answer)
 }
+/// Read only the selected local model catalog. Never send a prompt during discovery.
+pub async fn local_inference_models(http: &Client, cfg: &Config) -> Result<Vec<String>> {
+    cfg.validate()?;
+    if cfg.inference_provider != "openai-local" { bail!("Optional provider not selected"); }
+    let mut stream = http.get(format!("{}/v1/models", local_endpoint(&cfg.inference_url)?))
+        .timeout(Duration::from_secs(5)).send().await?.error_for_status()?.bytes_stream();
+    let mut bytes = Vec::new();
+    while let Some(chunk) = stream.next().await {
+        let chunk = chunk?;
+        if bytes.len() + chunk.len() > 1024 * 1024 { bail!("Model catalog exceeded limit"); }
+        bytes.extend_from_slice(&chunk);
+    }
+    let catalog: Value = serde_json::from_slice(&bytes)?;
+    let rows = catalog.get("data").and_then(Value::as_array).context("Invalid local model catalog")?;
+    let mut models = Vec::new();
+    for row in rows {
+        let id = row.get("id").and_then(Value::as_str).context("Invalid local model identifier")?;
+        if id.is_empty() || id.len() > 512 || id.chars().any(|c| c.is_whitespace() || c.is_control()) {
+            bail!("Invalid local model identifier");
+        }
+        models.push(id.to_owned());
+        if models.len() > 2048 { bail!("Too many local models"); }
+    }
+    Ok(models)
+}
+
 /// Text-only local SSE adapter. Reject unsupported capabilities rather than silently falling back.
 async fn local_chat_stream<F: FnMut(&str)>(
     http: &Client, cfg: &Config, messages: &[Message], tools: &[Value], mut on_token: F,
