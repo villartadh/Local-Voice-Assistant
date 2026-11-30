@@ -139,6 +139,12 @@ try {
     $app.Refresh()
     if ($app.HasExited) { throw 'Application exited during the startup liveness check.' }
     $report.engineering.startup_liveness = 'PASS'
+    # Native global shortcut test without a configured Whisper model, so no
+    # microphone access is requested. Synthetic keyboard events are not physical UAT.
+    $shortcutResult = & "$PSScriptRoot/test-windows-hotkeys.ps1" -ProcessId $app.Id
+    $report.native_hotkeys = $shortcutResult
+    if ($shortcutResult.result -eq 'FAIL') { throw 'Native shortcut show/dismiss failed.' }
+
 } catch {
     $failure = $_.Exception.Message
 } finally {
