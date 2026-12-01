@@ -644,7 +644,7 @@ pub fn sentence_chunks(buffer: &mut String, flush: bool) -> Vec<String> {
                 break;
             }
         }
-        // Prefer a natural clause boundary once enough speech has accumulated.
+        // Prefer a natural clause boundary once 120 Unicode characters have accumulated.
         // Keep the existing sentence and hard-length fallbacks.
         if end.is_none() && chars.len() >= 120 {
             end = chars.iter().enumerate().take(120).skip(79)
