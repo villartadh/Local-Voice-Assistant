@@ -61,6 +61,9 @@ jobs:
       - run: cargo test --locked --manifest-path src-tauri/Cargo.toml
       - name: Real native pinned model download
         run: cargo test --locked --manifest-path src-tauri/Cargo.toml live_native_whisper_download -- --ignored
+      - name: Real native pinned Chatterbox downloads
+        timeout-minutes: 30
+        run: cargo test --locked --manifest-path src-tauri/Cargo.toml live_native_chatterbox_download -- --ignored
       - name: Real native Whisper with synthetic Windows speech
         shell: pwsh
         timeout-minutes: 10

@@ -3,9 +3,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::Emitter;
 static BUSY: AtomicBool = AtomicBool::new(false);
 static STOP_WAITING: AtomicBool = AtomicBool::new(false);
-static OLLAMA_ACTIVE: AtomicBool = AtomicBool::new(false);
+static CANCEL_ACTIVE: AtomicBool = AtomicBool::new(false);
 struct Slot;
-impl Drop for Slot { fn drop(&mut self) { OLLAMA_ACTIVE.store(false, Ordering::Release); BUSY.store(false, Ordering::Release); } }
+impl Drop for Slot { fn drop(&mut self) { CANCEL_ACTIVE.store(false, Ordering::Release); BUSY.store(false, Ordering::Release); } }
 
 fn ollama_tag(id: &str) -> Option<&'static str> {
     match id {
@@ -18,8 +18,8 @@ fn ollama_tag(id: &str) -> Option<&'static str> {
 }
 #[tauri::command]
 pub fn stop_model_wait(window: tauri::WebviewWindow) -> Result<(), String> {
-    if window.label() != "settings" || !OLLAMA_ACTIVE.load(Ordering::Acquire) {
-        return Err("No active Ollama download to stop waiting for.".into());
+    if window.label() != "settings" || !CANCEL_ACTIVE.load(Ordering::Acquire) {
+        return Err("No active cancellable model download.".into());
     }
     STOP_WAITING.store(true, Ordering::Release);
     Ok(())
@@ -38,7 +38,7 @@ pub async fn download_model(window: tauri::WebviewWindow, id: String, config: vo
     let _slot = Slot;
     if let Some(tag) = ollama_tag(&id) {
         STOP_WAITING.store(false, Ordering::Release);
-        OLLAMA_ACTIVE.store(true, Ordering::Release);
+        CANCEL_ACTIVE.store(true, Ordering::Release);
         let client = reqwest::Client::builder().no_proxy()
             .redirect(reqwest::redirect::Policy::none())
             .connect_timeout(std::time::Duration::from_secs(5))
@@ -78,7 +78,15 @@ pub async fn download_model(window: tauri::WebviewWindow, id: String, config: vo
         if !success || !buffer.is_empty() { return Err("Ollama did not confirm completion. Scan and retry.".into()); }
         return Ok(json!({"message":"Ollama confirmed model download.","model":tag}));
     }
-    if crate::hf_download::supports(&id) { return crate::hf_download::download(&window,&id).await; }
+    if crate::hf_download::supports(&id) {
+        STOP_WAITING.store(false, Ordering::Release);
+        CANCEL_ACTIVE.store(true, Ordering::Release);
+        return tokio::select! {
+            biased;
+            _ = wait_for_stop() => Err("Download cancelled. Completed verified files are retained; retry to continue.".into()),
+            result = crate::hf_download::download(&window,&id) => result,
+        };
+    }
     #[cfg(windows)]
     {
         let result = windows_download(&window, &id).await?;

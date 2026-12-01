@@ -117,6 +117,32 @@ mod tests {
         let _=fs::remove_dir_all(&dir);
         result.expect("Pinned native Whisper download must succeed");
     }
+    #[tokio::test]
+    #[ignore = "Explicit network integration test; downloads three pinned speech models"]
+    async fn live_native_chatterbox_download() {
+        for id in ["chatterbox","chatterbox-nano","chatterbox-turbo"] {
+            let dir=std::env::temp_dir().join(format!("jarvis-native-{id}-test-{}",std::process::id()));
+            assert!(!dir.exists());
+            let spec=catalog(id).unwrap();
+            let files=spec.files;
+            let result=download_to(spec,id,&dir,|_,_|{}).await;
+            let verified=result.is_ok() && files.iter().all(|f| dir.join(f).metadata().is_ok_and(|m| m.is_file() && m.len()>0));
+            let no_partial=fs::read_dir(&dir).is_ok_and(|mut entries| entries.all(|e| e.is_ok_and(|e| !e.file_name().to_string_lossy().ends_with(".part"))));
+            let _=fs::remove_dir_all(&dir);
+            assert!(verified && no_partial,"Pinned model {id} failed: {result:?}");
+        }
+    }
+    #[test] fn staging_guard_removes_partial_after_file_closes() {
+        let path=std::env::temp_dir().join(format!("jarvis-staging-test-{}.part",std::process::id()));
+        {
+            let guard;
+            let mut file=OpenOptions::new().write(true).create_new(true).open(&path).unwrap();
+            guard=Staging(path.clone());
+            file.write_all(b"partial").unwrap();
+            let _keep=&guard;
+        }
+        assert!(!path.exists());
+    }
     #[test] fn fixed_catalog_and_redirects() {
         assert!(supports("chatterbox-nano"));assert!(supports("whisper"));assert!(!supports("../x"));
         assert!(trusted_redirect(&reqwest::Url::parse("https://cas-bridge.xethub.hf.co/file").unwrap()));
