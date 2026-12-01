@@ -25,7 +25,7 @@ struct CaptureSlot;
 impl Drop for CaptureSlot {
     fn drop(&mut self) { CAPTURE_BUSY.store(false, Ordering::SeqCst); }
 }
-pub fn record(name: String, timed: bool) -> Result<Capture> {
+pub fn record(name: String, wake_seconds: Option<usize>) -> Result<Capture> {
     if CAPTURE_BUSY.swap(true, Ordering::SeqCst) {
         bail!("Previous microphone capture is still closing; try again shortly");
     }
@@ -35,7 +35,7 @@ pub fn record(name: String, timed: bool) -> Result<Capture> {
     let (ready, started) = oneshot::channel();
     let (tx, result) = oneshot::channel();
     std::thread::Builder::new().name("voice-capture".into()).spawn(move || {
-        let outcome = capture(rx, errors, ready, &name, timed);
+        let outcome = capture(rx, errors, ready, &name, wake_seconds);
         drop(slot);
         let _ = tx.send(outcome);
     })?;
@@ -83,7 +83,7 @@ fn check_open_control(stop: &mpsc::Receiver<Control>) -> Result<()> {
         Ok(Control::Cancel) | Err(mpsc::TryRecvError::Disconnected) => bail!("Recording cancelled"),
     }
 }
-fn capture(stop: mpsc::Receiver<Control>, errors: mpsc::Sender<Control>, ready: oneshot::Sender<()>, name: &str, timed: bool) -> Result<Vec<f32>> {
+fn capture(stop: mpsc::Receiver<Control>, errors: mpsc::Sender<Control>, ready: oneshot::Sender<()>, name: &str, wake_seconds: Option<usize>) -> Result<Vec<f32>> {
     check_open_control(&stop)?;
     let device = choose_device(name)?;
     let supported = device.default_input_config().context("Could not read microphone format")?;
@@ -95,7 +95,7 @@ fn capture(stop: mpsc::Receiver<Control>, errors: mpsc::Sender<Control>, ready: 
     let config = supported.config();
     // Downmix in the callback so memory stays bounded even with multi-channel input.
     let pcm = Arc::new(Mutex::new(Vec::<f32>::with_capacity(rate * 2)));
-    let seconds = if timed { 8 } else { MAX_SECONDS };
+    let seconds = wake_seconds.unwrap_or(MAX_SECONDS).clamp(1, MAX_SECONDS);
     let max = rate * seconds;
     let err = move |e: cpal::StreamError| {
         let _ = errors.send(Control::Failed(e.to_string()));
@@ -120,14 +120,15 @@ fn capture(stop: mpsc::Receiver<Control>, errors: mpsc::Sender<Control>, ready: 
     check_open_control(&stop)?;
     stream.play().context("Could not start microphone; check device and permissions")?;
     let _ = ready.send(());
-    let control = if timed {
-        wait_for_wake_endpoint(&stop, &pcm, rate, Duration::from_secs(seconds as u64))
+    let mut endpoint = WakeEndpoint::default();
+    let control = if wake_seconds.is_some() {
+        wait_for_wake_endpoint(&stop, &pcm, rate, Duration::from_secs(seconds as u64), &mut endpoint)
     } else {
         stop.recv_timeout(Duration::from_secs(seconds as u64))
     };
     drop(stream);
     // Only explicitly armed one-shot capture may finish on timeout.
-    check_end_control(control, timed)?;
+    check_end_control(control, wake_seconds.is_some())?;
     // A stream error or cancellation racing the release must not send partial audio.
     while let Ok(control) = stop.try_recv() {
         match control {
@@ -137,7 +138,12 @@ fn capture(stop: mpsc::Receiver<Control>, errors: mpsc::Sender<Control>, ready: 
         }
     }
     let mono = std::mem::take(&mut *pcm.lock().unwrap());
-    finish_audio(&mono, rate)
+    if wake_seconds.is_some() {
+        endpoint.observe(&mono, rate);
+        finish_audio(endpoint.candidate(&mono, rate)?, rate)
+    } else {
+        finish_audio(&mono, rate)
+    }
 }
 // A cheap energy endpoint, not a wake-word classifier. Only used after the
 // user arms a bounded session. Require sustained activity and trailing silence.
@@ -146,6 +152,7 @@ struct WakeEndpoint {
     examined: usize,
     active_windows: usize,
     quiet_windows: usize,
+    onset: Option<usize>,
 }
 impl WakeEndpoint {
     fn observe(&mut self, pcm: &[f32], rate: usize) -> bool {
@@ -157,6 +164,9 @@ impl WakeEndpoint {
             let energy = samples.iter().map(|v| v * v).sum::<f32>() / window as f32;
             if energy >= 0.008_f32.powi(2) {
                 self.active_windows += 1;
+                if self.active_windows == 3 {
+                    self.onset = Some(self.examined.saturating_sub(window * 3));
+                }
                 self.quiet_windows = 0;
             } else if self.active_windows >= 3 {
                 self.quiet_windows += 1;
@@ -164,14 +174,21 @@ impl WakeEndpoint {
                 self.active_windows = 0;
             }
         }
-        self.active_windows >= 3 && self.quiet_windows >= 15
+        self.active_windows >= 3 && (self.quiet_windows >= 15 ||
+            self.onset.is_some_and(|start| self.examined.saturating_sub(start) >= rate * 7))
+    }
+    fn candidate<'a>(&self, pcm: &'a [f32], rate: usize) -> Result<&'a [f32]> {
+        let onset = self.onset.context("No sustained speech detected during wake listening")?;
+        // Keep up to 300 ms before onset, and never give Whisper more than 8 s.
+        let start = onset.saturating_sub(rate * 3 / 10);
+        let end = pcm.len().min(start.saturating_add(rate * 8));
+        Ok(&pcm[start..end])
     }
 }
 fn wait_for_wake_endpoint(
-    stop: &mpsc::Receiver<Control>, pcm: &Mutex<Vec<f32>>, rate: usize, limit: Duration,
+    stop: &mpsc::Receiver<Control>, pcm: &Mutex<Vec<f32>>, rate: usize, limit: Duration, endpoint: &mut WakeEndpoint,
 ) -> std::result::Result<Control, mpsc::RecvTimeoutError> {
     let deadline = Instant::now() + limit;
-    let mut endpoint = WakeEndpoint::default();
     loop {
         let left = deadline.saturating_duration_since(Instant::now());
         if left.is_zero() { return Err(mpsc::RecvTimeoutError::Timeout); }
@@ -322,13 +339,13 @@ mod tests {
         assert!(endpoint.observe(&pcm, 16000));
     }
     #[test]
-    fn endpoint_does_not_finish_for_short_noise_or_continuous_audio() {
+    fn endpoint_rejects_short_noise_and_caps_continuous_audio() {
         let mut endpoint = WakeEndpoint::default();
         let mut pcm = vec![0.05; 1600 * 2];
         pcm.extend(vec![0.0; 16000 * 2]);
         assert!(!endpoint.observe(&pcm, 16000));
         let mut endpoint = WakeEndpoint::default();
-        assert!(!endpoint.observe(&vec![0.05; 16000 * 8], 16000));
+        assert!(endpoint.observe(&vec![0.05; 16000 * 8], 16000));
         let mut endpoint = WakeEndpoint::default();
         let mut intermittent = Vec::new();
         for _ in 0..4 {
@@ -337,6 +354,19 @@ mod tests {
         }
         intermittent.extend(vec![0.0; 16000 * 2]);
         assert!(!endpoint.observe(&intermittent, 16000));
+    }
+    #[test]
+    fn late_wake_candidate_omits_idle_audio_and_stays_bounded() {
+        let mut endpoint = WakeEndpoint::default();
+        let mut pcm = vec![0.0; 16000 * 20];
+        assert!(!endpoint.observe(&pcm, 16000));
+        assert!(endpoint.candidate(&pcm, 16000).is_err());
+        pcm.extend(vec![0.05; 16000 * 8]);
+        assert!(endpoint.observe(&pcm, 16000));
+        let candidate = endpoint.candidate(&pcm, 16000).unwrap();
+        assert_eq!(candidate.len(), 16000 * 8);
+        assert_eq!(candidate[0], 0.0);
+        assert_eq!(candidate[16000 * 3 / 10], 0.05);
     }
     // Live model exercise, explicitly invoked by the disposable Windows CI runner.
     // Synthetic speech avoids private recordings and does not claim microphone UAT.

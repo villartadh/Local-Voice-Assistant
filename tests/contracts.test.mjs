@@ -118,3 +118,11 @@ test('one-shot wake listening warning returns to idle without a conversation',()
  assert.equal(s.phase,'idle');assert.equal(s.user,'');assert.equal(s.answer,'');assert.equal(s.approval,null);
  assert.match(s.warning,/No leading/);
 });
+
+test('extended wake state is cleared on cancellation and ignores stale events',()=>{
+ let s=applyEvent(emptyTurn(20),{turn:20,kind:'state',data:'wake-extended'});
+ assert.equal(s.phase,'wake-extended');
+ s=applyEvent(s,{turn:21,kind:'reset',data:null});
+ assert.deepEqual(s,emptyTurn(21));
+ assert.equal(applyEvent(s,{turn:20,kind:'state',data:'processing'}),s);
+});
