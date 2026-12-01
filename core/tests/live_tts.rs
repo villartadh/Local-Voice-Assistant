@@ -21,8 +21,19 @@ async fn exercise(provider: &str, voice: &str) {
     cfg.tts_url = std::env::var("VOICE_UAT_TTS_URL").expect("local TTS URL");
     cfg.voice = voice.into();
     cfg.validate().expect("valid config");
+    let http = client().unwrap();
+    let mut timings = Vec::new();
+    for iteration in 0..3 {
+        let (generation_ms, duration_ms, rate) = measure(&http, &cfg).await;
+        println!("LIVE_{}_PASS generation_ms={} duration_ms={} sample_rate={} iteration={}", provider.to_ascii_uppercase(), generation_ms, duration_ms, rate, iteration + 1);
+        timings.push(generation_ms);
+    }
+    println!("LIVE_TTS_BENCH provider={} first_request_ms={} repeat_1_ms={} repeat_2_ms={}", provider, timings[0], timings[1], timings[2]);
+}
+
+async fn measure(http: &reqwest::Client, cfg: &Config) -> (u128, u64, u32) {
     let started = Instant::now();
-    let encoded = speech(&client().unwrap(), &cfg, "The local voice assistant is ready.")
+    let encoded = speech(http, cfg, "The local voice assistant is ready.")
         .await.expect("real speech generation");
     let wav = base64::engine::general_purpose::STANDARD.decode(encoded).unwrap();
     // Production validates the RIFF envelope. Also assert PCM16, plausible
@@ -51,5 +62,5 @@ async fn exercise(provider: &str, voice: &str) {
     assert!((0.5..=15.0).contains(&seconds));
     let energetic = pcm.chunks_exact(2).filter(|b| i16::from_le_bytes([b[0], b[1]]).unsigned_abs() > 100).count();
     assert!(energetic > rate as usize / 10, "silent or nearly silent speech");
-    println!("LIVE_{}_PASS generation_ms={} duration_ms={} sample_rate={}", provider.to_ascii_uppercase(), started.elapsed().as_millis(), (seconds*1000.0) as u64, rate);
+    (started.elapsed().as_millis(), (seconds*1000.0) as u64, rate)
 }
