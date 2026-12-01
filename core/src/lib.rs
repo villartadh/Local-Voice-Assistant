@@ -802,3 +802,34 @@ mod tests {
         assert_eq!(sentence_chunks(&mut s, false), vec!["Wait."]);
     }
 }
+
+/// Accept only a leading, standalone English wake phrase followed by a command.
+/// No substring matches, fuzzy recognition, or phrase-only model calls.
+pub fn wake_command(text: &str) -> Option<&str> {
+    let mut words = text.trim().splitn(2, char::is_whitespace);
+    if !words.next()?.trim_end_matches(',').eq_ignore_ascii_case("hey") {
+        return None;
+    }
+    let rest = words.next()?.trim_start();
+    let prefix = rest.get(..6)?;
+    if !prefix.eq_ignore_ascii_case("jarvis") { return None; }
+    let tail = rest.get(6..)?;
+    if !tail.starts_with(|c: char| c.is_whitespace() || matches!(c, ',' | ':' | '.' | '!' | '?')) {
+        return None;
+    }
+    let command = tail.trim_start_matches(|c: char| c.is_whitespace() || matches!(c, ',' | ':' | '.' | '!' | '?')).trim();
+    if command.is_empty() { None } else { Some(command) }
+}
+
+#[cfg(test)]
+mod wake_tests {
+    use super::wake_command;
+    #[test]
+    fn accepts_only_leading_standalone_phrase_with_command() {
+        assert_eq!(wake_command(" Hey, JARVIS, what time is it? "), Some("what time is it?"));
+        assert_eq!(wake_command("hey  jarvis: kumusta"), Some("kumusta"));
+        for text in ["", "Hey Jarvis", "Hey Jarvis!", "hey jarvisian open", "hey jarvis123", "say hey jarvis hello", "hello Jarvis", "Hey ジャービス test", "hey jarvis-open"] {
+            assert_eq!(wake_command(text), None, "{text}");
+        }
+    }
+}

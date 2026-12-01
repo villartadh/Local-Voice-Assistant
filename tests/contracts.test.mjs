@@ -109,3 +109,12 @@ test('lightweight preset changes only the five explicit draft settings',async()=
  assert.equal(setupReadiness(result,null).textReady,false);
  assert.equal(setupReadiness(result,null).voiceOutputConfirmed,false);
 });
+test('one-shot wake listening warning returns to idle without a conversation',()=>{
+ let s=applyEvent(emptyTurn(10),{turn:10,kind:'state',data:'wake-listening'});
+ assert.equal(s.phase,'wake-listening');
+ s=applyEvent(s,{turn:10,kind:'state',data:'processing'});
+ s=applyEvent(s,{turn:10,kind:'warning',data:'No leading Hey Jarvis command detected.'});
+ s=applyEvent(s,{turn:10,kind:'done',data:null});
+ assert.equal(s.phase,'idle');assert.equal(s.user,'');assert.equal(s.answer,'');assert.equal(s.approval,null);
+ assert.match(s.warning,/No leading/);
+});
