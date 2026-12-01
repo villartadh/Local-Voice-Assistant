@@ -75,3 +75,5 @@ See [HANDOFF.md](HANDOFF.md), [v0.1.1 engineering evidence](docs/ENGINEERING-v0.
 ### One-shot wake phrase (experimental)
 
 On the native assistant, tap **Hey Jarvis · listen once (up to 8s)** and say “Hey Jarvis” followed by your command. The microphone closes after sustained activity followed by 1.5 seconds of quiet, or after eight seconds at most; the energy heuristic is experimental and may end early on a long pause. local Whisper checks the leading phrase before sending only the command to the local model. Stop or Dismiss cancels the session. Nothing is armed at startup, and ordinary push-to-talk is unchanged. This is not background or always-on wake-word detection; physical microphone accuracy still requires validation.
+
+**Hands-free wait (30s)** is an optional longer one-shot session. It closes after the first sustained sound candidate, or at 30 seconds. Only up to eight seconds around the candidate are transcribed; silence without sustained activity is discarded without Whisper inference. A visible red orb and Stop/Dismiss remain available. Background always-on detection is not enabled.

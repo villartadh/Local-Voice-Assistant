@@ -17,7 +17,12 @@ use tokio::sync::{mpsc, oneshot, watch, Semaphore};
 use voice_core::{Config, Message, ToolIntent};
 
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
-enum CaptureSource { Global, Manual, Wake }
+enum CaptureSource { Global, Manual, Wake, WakeExtended }
+impl CaptureSource {
+    fn wake_seconds(self) -> Option<usize> {
+        match self { Self::Wake => Some(8), Self::WakeExtended => Some(30), _ => None }
+    }
+}
 
 struct PendingCapture {
     stop: std::sync::mpsc::Sender<audio::Control>,
@@ -227,7 +232,7 @@ impl Engine {
             let capture = if cfg.whisper_model.is_empty() || !std::path::Path::new(&cfg.whisper_model).is_file() {
                 Err(anyhow!("Select a downloaded Whisper model in Settings before recording; text chat remains available"))
             } else {
-                audio::record(cfg.microphone_name.clone(), source == CaptureSource::Wake)
+                audio::record(cfg.microphone_name.clone(), source.wake_seconds())
             };
             if let Ok(capture) = &capture {
                 active.capture = Some(PendingCapture { stop: capture.stop.clone(), source, stopping: false });
@@ -255,7 +260,7 @@ impl Engine {
                     Ok(Ok(())) => {
                         let a = engine.0.active.lock().unwrap();
                         if a.id == id && a.capture.as_ref().is_some_and(|c| !c.stopping) {
-                            status(&app, id, if source == CaptureSource::Wake { "wake-listening" } else { "listening" });
+                            status(&app, id, match source { CaptureSource::Wake => "wake-listening", CaptureSource::WakeExtended => "wake-extended", _ => "listening" });
                         }
                     }
                     Ok(Err(_)) => {} // Worker failed before readiness; read its error below.
@@ -279,7 +284,7 @@ impl Engine {
                     audio::transcribe(audio, &model, &lang)
                 }).await??;
                 if !engine.is_current(id) { return Ok(()); }
-                let text = if source == CaptureSource::Wake {
+                let text = if source.wake_seconds().is_some() {
                     match voice_core::wake_command(&text) {
                         Some(command) => command.to_owned(),
                         None => {
@@ -607,11 +612,11 @@ fn start_recording(app: AppHandle, state: State<'_, Engine>) {
     state.start_capture(&app, CaptureSource::Manual);
 }
 #[tauri::command]
-fn arm_wake_once(app: AppHandle, window: tauri::WebviewWindow, state: State<'_, Engine>) -> Result<(), String> {
+fn arm_wake_once(app: AppHandle, window: tauri::WebviewWindow, state: State<'_, Engine>, extended: Option<bool>) -> Result<(), String> {
     if window.label() != "main" || !window.is_visible().unwrap_or(false) {
         return Err("Wake listening requires the visible assistant window.".into());
     }
-    state.start_capture(&app, CaptureSource::Wake);
+    state.start_capture(&app, if extended.unwrap_or(false) { CaptureSource::WakeExtended } else { CaptureSource::Wake });
     Ok(())
 }
 #[tauri::command]
