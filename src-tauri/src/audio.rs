@@ -356,7 +356,21 @@ mod tests {
         let normalized = result.to_ascii_lowercase();
         assert!(normalized.contains("voice") && normalized.contains("assistant"),
             "synthetic speech did not contain expected keywords: {result}");
+        assert!(voice_core::wake_command(&result).is_none(), "ordinary speech must not arm a command");
         println!("LIVE_WHISPER_PASS elapsed_ms={}", started.elapsed().as_millis());
+    }
+    #[test]
+    #[ignore = "requires pinned Whisper and synthetic wake PCM"]
+    fn live_whisper_wake_phrase() {
+        let model = std::env::var("VOICE_UAT_WHISPER_MODEL").unwrap();
+        let bytes = std::fs::read(std::env::var("VOICE_UAT_PCM").unwrap()).unwrap();
+        assert!(bytes.len() >= 16000 && bytes.len() <= 256000 && bytes.len() % 2 == 0);
+        let pcm: Vec<f32> = bytes.chunks_exact(2).map(|b|
+            i16::from_le_bytes([b[0], b[1]]) as f32 / 32768.0).collect();
+        let transcript = transcribe(finish_audio(&pcm, 16000).unwrap(), &model, "en").unwrap();
+        let command = voice_core::wake_command(&transcript).expect("synthetic wake phrase not recognized");
+        assert!(command.to_ascii_lowercase().contains("time"), "expected time question");
+        println!("LIVE_WAKE_PHRASE_PASS");
     }
     #[tokio::test]
     #[ignore = "requires pinned Whisper, Ollama, Chatterbox and synthetic speech"]
