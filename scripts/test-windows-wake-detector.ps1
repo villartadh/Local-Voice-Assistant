@@ -8,7 +8,7 @@ $report = [ordered]@{
     schema = 1; source_revision = (git rev-parse HEAD).Trim()
     run_id = $env:GITHUB_RUN_ID; test = 'windows-offline-wake-grammar'
     result = 'FAIL'; physical_microphone = 'NOT_TESTED'
-    threshold = 0.80; cases = @(); recognizer = 'UNAVAILABLE'
+    threshold = 0.80; candidate_threshold = 0.65; cases = @(); recognizer = 'UNAVAILABLE'; strict_result = 'FAIL'
 }
 $engine = $null
 $speech = $null
@@ -24,6 +24,11 @@ try {
     if (-not $voice) { $report.result = 'UNAVAILABLE'; throw 'No installed en-US synthetic voice' }
     $speech.SelectVoice($voice.VoiceInfo.Name)
     New-Item -ItemType Directory -Path $dir | Out-Null
+    $model = Join-Path $dir 'ggml-base.bin'
+    Invoke-WebRequest -Uri 'https://huggingface.co/ggerganov/whisper.cpp/resolve/fb5ed9369c26eaf08392504d8446da431e0fffb9/ggml-base.bin' -OutFile $model -TimeoutSec 180
+    if ((Get-Item $model).Length -lt 100MB -or (Get-Item $model).Length -gt 160MB -or (Get-FileHash $model).Hash.ToLowerInvariant() -ne '60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe') { throw 'Pinned model mismatch' }
+    $env:VOICE_UAT_WHISPER_MODEL = $model
+    $format = New-Object System.Speech.AudioFormat.SpeechAudioFormatInfo(16000, [System.Speech.AudioFormat.AudioBitsPerSample]::Sixteen, [System.Speech.AudioFormat.AudioChannel]::Mono)
     $cases = @(
         @{ id = 'positive-normal'; phrase = 'Hey Jarvis'; rate = 0; expected = $true },
         @{ id = 'positive-slow'; phrase = 'Hey Jarvis'; rate = -2; expected = $true },
@@ -36,7 +41,7 @@ try {
     foreach ($case in $cases) {
         $path = Join-Path $dir ($case.id + '.wav')
         $speech.Rate = $case.rate
-        $speech.SetOutputToWaveFile($path)
+        $speech.SetOutputToWaveFile($path, $format)
         $speech.Speak($case.phrase)
         $speech.SetOutputToNull()
         $detected = $false
@@ -71,17 +76,37 @@ try {
             $timer.Stop()
             if ($engine) { $engine.Dispose(); $engine = $null }
         }
+        # Candidate confidence alone cannot activate anything. Run independent
+        # Whisper verification on precisely the same synthetic WAV.
+        $candidate = (-not $caseError -and $best -ge $report.candidate_threshold)
+        $verified = $false
+        $verificationError = $false
+        if ($candidate) {
+            $env:VOICE_UAT_WAKE_WAV = $path
+            $savedPolicy = $ErrorActionPreference
+            $ErrorActionPreference = "Continue"
+            $output = & cargo test --locked --manifest-path src-tauri/Cargo.toml live_whisper_verify_wake_only -- --ignored --nocapture 2>&1
+            $exitCode = $LASTEXITCODE
+            $ErrorActionPreference = $savedPolicy
+            $markers = @($output | ForEach-Object { $_.ToString() } | Where-Object { $_ -match '^WAKE_VERIFY_(YES|NO)$' })
+            if ($exitCode -ne 0 -or $markers.Count -ne 1) { $verificationError = $true }
+            else { $verified = ($markers[0] -eq 'WAKE_VERIFY_YES') }
+        }
         $report.cases += [ordered]@{
             id = $case.id; expected = $case.expected; detected = $detected
             confidence = [Math]::Round($best, 4); elapsed_ms = $timer.ElapsedMilliseconds
-            error = $caseError; pass = (-not $caseError -and $detected -eq $case.expected)
+            error = $caseError; strict_pass = (-not $caseError -and $detected -eq $case.expected)
+            candidate = $candidate; verified = $verified; verification_error = $verificationError
+            pass = (-not $caseError -and -not $verificationError -and $verified -eq $case.expected)
         }
     }
+    if (@($report.cases | Where-Object { -not $_.strict_pass }).Count -eq 0) { $report.strict_result = "PASS" }
     if (@($report.cases | Where-Object { -not $_.pass }).Count -ne 0) {
-        throw 'Synthetic wake accuracy gate failed; do not enable this detector.'
+        throw 'Two-stage synthetic wake accuracy gate failed; do not enable this detector.'
     }
     $report.result = 'PASS'
 } finally {
+    Remove-Item Env:VOICE_UAT_WHISPER_MODEL,Env:VOICE_UAT_WAKE_WAV -ErrorAction SilentlyContinue
     if ($engine) { $engine.Dispose() }
     if ($speech) { $speech.Dispose() }
     if (Test-Path $dir) { Remove-Item -LiteralPath $dir -Recurse -Force }

@@ -10,9 +10,19 @@ permissions:
 jobs:
   offline-keyword-probe:
     runs-on: windows-latest
-    timeout-minutes: 5
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Prepare Windows-native Whisper bindings
+        shell: pwsh
+        run: ./scripts/prepare-windows-build.ps1
       - name: Evaluate installed offline recognition grammar
         shell: powershell
         run: ./scripts/test-windows-wake-detector.ps1
