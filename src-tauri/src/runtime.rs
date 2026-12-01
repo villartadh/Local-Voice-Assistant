@@ -109,6 +109,7 @@ struct Shared {
     global_held: AtomicBool,
     hotkeys: Mutex<HotkeyStatus>,
     transcription_slots: Arc<Semaphore>,
+    whisper_cache: Arc<Mutex<audio::WhisperCache>>,
     desktop_slots: Arc<Semaphore>,
     knowledge_slots: Arc<Semaphore>,
 }
@@ -176,6 +177,7 @@ impl Engine {
             global_held: AtomicBool::new(false),
             hotkeys: Mutex::new(hotkeys),
             transcription_slots: Arc::new(Semaphore::new(1)),
+            whisper_cache: Arc::new(Mutex::new(audio::WhisperCache::default())),
             desktop_slots: Arc::new(Semaphore::new(1)),
             knowledge_slots: Arc::new(Semaphore::new(1)),
         }))
@@ -279,9 +281,12 @@ impl Engine {
                 // Blocking Whisper inference cannot be forcibly cancelled. Hold
                 // the permit inside it, including if the outer turn is cancelled.
                 let permit = engine.0.transcription_slots.clone().acquire_owned().await?;
+                let cache = engine.0.whisper_cache.clone();
                 let text = tokio::task::spawn_blocking(move || {
                     let _permit = permit;
-                    audio::transcribe(audio, &model, &lang)
+                    let result = cache.lock().unwrap().transcribe(audio, &model, &lang);
+                    audio::schedule_whisper_eviction(cache);
+                    result
                 }).await??;
                 if !engine.is_current(id) { return Ok(()); }
                 let text = if source.wake_seconds().is_some() {
