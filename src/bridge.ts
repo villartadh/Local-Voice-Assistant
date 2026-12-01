@@ -74,6 +74,7 @@ export async function command<T=void>(name:string,args:Record<string,unknown>={}
  value=name==='scan_local_setup'?{health,managed_whisper_path:demo?path:null}:health;
  break;
  }
+ case 'managed_speech':
  case 'managed_ollama':throw new Error('Portable runtime installation is unavailable in UI preview.');
  case 'stop_model_wait':throw new Error('No active preview download.');
  case 'download_model':throw new Error('Model downloads are unavailable in UI preview.');

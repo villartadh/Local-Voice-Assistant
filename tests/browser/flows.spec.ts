@@ -361,3 +361,12 @@ test('portable runtime controls clearly reject preview installation',async({page
  await page.getByRole('button',{name:'Check runtime'}).click();
  await expect(page.getByRole('status')).toContainText('unavailable in UI preview');
 });
+
+test('Chatterbox runtime controls distinguish installation from speech readiness',async({page})=>{
+ await page.goto('/?settings=1');
+ await page.getByRole('button',{name:'Models',exact:true}).click();
+ await expect(page.getByRole('heading',{name:'Chatterbox Original runtime (Windows)'})).toBeVisible();
+ await expect(page.getByText('This installs the speech dependencies, not the model weights or a running service.',{exact:false})).toBeVisible();
+ await page.getByRole('button',{name:'Check speech runtime'}).click();
+ await expect(page.getByRole('status')).toContainText('unavailable in UI preview');
+});

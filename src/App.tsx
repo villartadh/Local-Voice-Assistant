@@ -104,6 +104,7 @@ function Settings(){
  const [progress,setProgress]=useState({completed:0,total:0});
  const [downloaded,setDownloaded]=useState<Record<string,string>>({});
  const [stopping,setStopping]=useState(false);
+ const [speechStatus,setSpeechStatus]=useState<{supported:boolean;python_available:boolean;installed:boolean;partial:boolean}|null>(null);
  const [runtimeStatus,setRuntimeStatus]=useState<{supported:boolean;installed:boolean;running:boolean;url:string;version?:string}|null>(null);
  useEffect(()=>{content.current?.scrollTo(0,0)},[tab]);
  useEffect(()=>{let dispose=false;let off:(()=>void)|undefined;subscribeDownloads(p=>setProgress(p)).then(f=>{if(dispose)f();else off=f});return()=>{dispose=true;off?.()}},[]);
@@ -169,6 +170,12 @@ function Settings(){
    else setNotice(action==='install'?'Portable runtime installed. Start it to download chat models.':action==='stop'?'Jarvis-managed runtime stopped.':'Runtime status refreshed.');
   });
  };
+ const speechAction=(action:string)=>{
+  if(action==='install'&&!confirm('Install the pinned CPU Chatterbox Original speech environment? Requires Python 3.11, internet access and several GB of disk space. This does not start speech services.'))return;
+  void task(async()=>{const status=await command<{supported:boolean;python_available:boolean;installed:boolean;partial:boolean}>('managed_speech',{action});setSpeechStatus(status);
+   setNotice(!status.supported?'Speech setup is Windows-only.':status.installed?'Speech environment installed. Service launch and voice generation are separate.':status.partial?'Incomplete installation; existing files preserved.':status.python_available?'Python 3.11 found. You can install the speech environment.':'Python 3.11 not found in a standard Windows location.');
+  });
+ };
  const refreshInputs=()=>task(async()=>{setInputs(await command<InputDevices>('list_input_devices'));setNotice(native?'Microphone list refreshed. No recording started.':'Simulated microphone list; no device was accessed.');});
  const save=()=>task(async()=>{await command('set_config',{config});setSavedProfile(config.hotkey_profile);setSavedModel(config.embedding_model);setReport(null);setNotice('Settings saved. Changes apply to your next turn; shortcut changes require quitting and reopening.');});
  const check=()=>task(async()=>{setHealth(null);setHealth(await command<Diagnostics>('diagnostics'));setNotice('Checked saved settings. AI services are not automatically downloaded.');});
@@ -195,7 +202,7 @@ function Settings(){
  {health&&<div className={'notice '+(readiness.textReady?'success':'')}>{readiness.textReady?'Local text chat appears ready.':'Local text chat is not ready yet.'} {readiness.voiceInputReady?'Whisper file found.':'Microphone input still needs a Whisper model.'} {readiness.voiceOutputConfirmed?'TTS health endpoint responded.':'Voice output is not confirmed or is disabled.'} Real speech, playback and hotkey testing are still required.</div>}
  <button className="primary" disabled={busy||!loaded} onClick={saveAndCheck}>{busy?'Checking…':'Save and check services'}</button><button disabled={busy||!loaded} onClick={save}>Save without checking</button><p className="description">You can return to Setup any time. Close Settings to keep the assistant in the system tray. Use your active shortcut to talk, or Show assistant to type.</p></div></>}
  {tab==='Models'&&<>
- <div className="section-box"><h2>Model downloads</h2><p className="description">Download individual models without opening a console. Internet access and enough free storage are required. Ollama must be running; keep cloud features disabled. Speech runtimes must already be installed. Downloads never start automatically.</p>
+ <div className="section-box"><h2>Model downloads</h2><p className="description">Download individual models without opening a console. Internet access and enough free storage are required. Ollama must be running; keep cloud features disabled. Speech weights can be downloaded before the runtime is installed. Downloads never start automatically.</p>
  {!native&&<p className="description">UI preview — downloads are not performed.</p>}
  <button disabled={busy||!loaded} onClick={scan}>Refresh installed models</button>
  <div className="section-box"><h2>Portable Ollama runtime (Windows)</h2><p className="description">Optional app-managed installation, separate from existing Ollama. Starts only on request; uses loopback port 11435 and disables cloud features.</p>
@@ -203,6 +210,10 @@ function Settings(){
  {runtimeStatus&&<p className="description">{!runtimeStatus.supported?'Not supported on this platform.':runtimeStatus.running?'Managed process running':runtimeStatus.installed?'Portable runtime installed':'Portable runtime not installed'}</p>}
  <div className="actions"><button disabled={busy||!loaded||runtimeStatus?.supported===false} onClick={()=>runtimeAction('install')}>Install portable Ollama</button><button disabled={busy||!loaded||!runtimeStatus?.installed||runtimeStatus.running} onClick={()=>runtimeAction('start')}>Start</button><button disabled={busy||!loaded||!runtimeStatus?.running} onClick={()=>runtimeAction('stop')}>Stop</button></div>
  </div>
+ <div className="section-box"><h2>Chatterbox Original runtime (Windows)</h2><p className="description">Optional CPU environment using an existing 64-bit Python 3.11 installation. This installs the speech dependencies, not the model weights or a running service.</p>
+ <button disabled={busy||!loaded} onClick={()=>speechAction('status')}>Check speech runtime</button>
+ {speechStatus&&<p className="description">{!speechStatus.supported?'Not supported on this platform.':speechStatus.installed?'Speech environment installed':speechStatus.partial?'Incomplete installation; existing files preserved':speechStatus.python_available?'Python 3.11 found':'Python 3.11 not found in a standard location'}</p>}
+ <button disabled={busy||!loaded||speechStatus?.supported===false||speechStatus?.installed||speechStatus?.partial||speechStatus?.python_available===false} onClick={()=>speechAction('install')}>Install Chatterbox Original runtime</button></div>
  {inventory&&<p className="description">Ollama: {inventory.health.ollama_reachable?'reachable':'not confirmed'} · Whisper: {inventory.managed_whisper_path?'file found (not verified)':'not found'}</p>}</div>
  {catalog.map(([id,title,description,requirement],index)=><div className="section-box model-card" key={id}>{[0,1,5].includes(index)&&<div className="eyebrow model-group">{index===0?'Speech recognition':index===1?'Local intelligence':'Voice output'}</div>}<div className="model-heading"><div><h2>{title} {(id==='qwen-small'||id==='chatterbox-nano')&&<span className="model-recommended">Recommended</span>}</h2><p>{description}</p><small>{requirement}</small></div><button className="primary" disabled={busy||!loaded} onClick={()=>void download(id,title)}>{downloading===id?'Downloading…':downloaded[id]?'Download again':'Download'}</button></div>
  {downloading===id&&<div role="status"><progress aria-label={title+' download progress'} max={progress.total||undefined} value={progress.total?progress.completed:undefined}/><small>{progress.total?Math.round(progress.completed/progress.total*100)+'% of current file or layer':'Downloading or verifying…'}</small>{id!=='kokoro'&&<button disabled={stopping} onClick={()=>void stopWaiting()}>{stopping?'Stopping…':ollamaModels[id]?'Stop waiting':'Cancel download'}</button>}</div>}

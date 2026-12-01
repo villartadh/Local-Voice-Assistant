@@ -6,7 +6,9 @@ $dir = Join-Path $env:RUNNER_TEMP ('voice-chatterbox-' + [guid]::NewGuid().ToStr
 $server = $null
 try {
     New-Item -ItemType Directory -Path $dir | Out-Null
-    $basePython = (Get-Command python -CommandType Application).Source
+    # setup-python exposes the exact interpreter; PATH can contain multiple Python installations.
+    $basePython = Join-Path $env:pythonLocation 'python.exe'
+    if (!(Test-Path -LiteralPath $basePython -PathType Leaf)) { throw 'Hosted Python executable not found' }
     & "$PSScriptRoot/setup-chatterbox-runtime.ps1" -Root $dir -Python $basePython
     & "$PSScriptRoot/setup-chatterbox-runtime.ps1" -Root $dir -Python $basePython
     $python = Join-Path $dir 'chatterbox-0.1.7/Scripts/python.exe'
