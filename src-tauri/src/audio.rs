@@ -6,6 +6,15 @@ use std::time::{Duration, Instant};
 use tokio::sync::oneshot;
 use whisper_rs::{FullParams, SamplingStrategy, WhisperContext, WhisperContextParameters};
 
+#[derive(Debug)]
+pub struct NoWakeSpeech;
+impl std::fmt::Display for NoWakeSpeech {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "No sustained speech detected during wake listening")
+    }
+}
+impl std::error::Error for NoWakeSpeech {}
+
 const MAX_SECONDS: usize = 60;
 static CAPTURE_BUSY: AtomicBool = AtomicBool::new(false);
 
@@ -178,7 +187,7 @@ impl WakeEndpoint {
             self.onset.is_some_and(|start| self.examined.saturating_sub(start) >= rate * 7))
     }
     fn candidate<'a>(&self, pcm: &'a [f32], rate: usize) -> Result<&'a [f32]> {
-        let onset = self.onset.context("No sustained speech detected during wake listening")?;
+        let onset = self.onset.ok_or(NoWakeSpeech)?;
         // Keep up to 300 ms before onset, and never give Whisper more than 8 s.
         let start = onset.saturating_sub(rate * 3 / 10);
         let end = pcm.len().min(start.saturating_add(rate * 8));

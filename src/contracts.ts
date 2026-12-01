@@ -44,7 +44,7 @@ export const defaultConfig:Config={
 export function lightweightPreset(config:Config):Config {
  return {...config,inference_provider:'ollama',chat_model:'qwen3:1.7b',tts_provider:'kokoro',tts_url:'http://127.0.0.1:8880',voice:'af_heart'};
 }
-export type Phase='idle'|'starting'|'listening'|'wake-listening'|'wake-extended'|'wake-followup'|'processing'|'thinking'|'speaking'|'error';
+export type Phase='idle'|'starting'|'listening'|'wake-listening'|'wake-extended'|'wake-continuous'|'wake-followup'|'processing'|'thinking'|'speaking'|'error';
 export type Turn={id:number;phase:Phase;user:string;answer:string;error:string;warning:string;tool:string;toolOutcome:ToolOutcome|null;knowledgeRefs:KnowledgeRef[];approval:Approval|null;done:boolean};
 export const emptyTurn=(id=0):Turn=>({id,phase:'idle',user:'',answer:'',error:'',warning:'',tool:'',toolOutcome:null,knowledgeRefs:[],approval:null,done:false});
 export function applyEvent(state:Turn,event:VoiceEvent):Turn{

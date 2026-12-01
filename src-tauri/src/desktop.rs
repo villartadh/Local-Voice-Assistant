@@ -203,15 +203,24 @@ mod tests {
     #[test]
     fn bounded_powershell_runner_handles_success_failure_limit_and_timeout() {
         let ok = || false;
-        assert_eq!(powershell("[Console]::Write('test')", 32, Duration::from_secs(12), &ok).unwrap(), "test");
-        assert!(powershell("exit 1", 32, Duration::from_secs(12), &ok).is_err());
-        assert!(powershell("[Console]::Write('x'*1024)", 32, Duration::from_secs(12), &ok).is_err());
+        // Hosted cold PowerShell startup can exceed the production deadline.
+        // Test the actual process outcomes separately from the short deadline;
+        // production TEXT_TIMEOUT and SCREEN_TIMEOUT are unchanged.
+        let allowance = Duration::from_secs(30);
+        assert_eq!(powershell("[Console]::Write('test')", 32, allowance, &ok).unwrap(), "test");
+        let error = powershell("exit 1", 32, allowance, &ok).unwrap_err();
+        assert!(error.to_string().contains("Desktop command failed"), "{error}");
+        let error = powershell("[Console]::Write('x'*1024)", 32, allowance, &ok).unwrap_err();
+        assert!(error.to_string().contains("Desktop output too large"), "{error}");
         let start = Instant::now();
-        assert!(powershell("Start-Sleep -Seconds 30", 32, Duration::from_millis(150), &ok).is_err());
+        let error = powershell("Start-Sleep -Seconds 30", 32, Duration::from_millis(150), &ok).unwrap_err();
+        assert!(error.to_string().contains("time limit"), "{error}");
         assert!(start.elapsed() < Duration::from_secs(10));
-        assert!(powershell("Start-Sleep -Seconds 30", 32, Duration::from_secs(12), &|| true).is_err());
+        let error = powershell("Start-Sleep -Seconds 30", 32, allowance, &|| true).unwrap_err();
+        assert!(error.to_string().contains("cancelled before launch"), "{error}");
         let start = Instant::now();
-        assert!(powershell("Start-Sleep -Seconds 30", 32, Duration::from_secs(12), &|| start.elapsed() >= Duration::from_millis(150)).is_err());
+        let error = powershell("Start-Sleep -Seconds 30", 32, allowance, &|| start.elapsed() >= Duration::from_millis(150)).unwrap_err();
+        assert!(error.to_string().contains("cancelled"), "{error}");
         assert!(start.elapsed() < Duration::from_secs(10));
     }
     #[test]

@@ -55,3 +55,21 @@ PDF import PR #29 passed all five gates (46379914173, merge c56abf2). Candidate 
 - Smoke evidence artifact 15361066688: ZIP SHA-256 172fdea5513196245b32d209520ca3f9092a2e5ecee6248c38e3163ea37cdc77. Artifact metadata and runner logs agree; independent ZIP byte hashing not performed. Both artifacts expire 2027-02-28.
 - Candidate download: https://github.com/villartadh/Local-Voice-Assistant/actions/runs/46385149726/artifacts/15360114942
 - Next gate: physical Windows 11 UAT (actual models, microphone, playback, global shortcuts, screen/tools, imports, DPI and restart), using docs/UAT.md. Do not repeatedly rebuild or change candidate source absent a new defect or authorized scope; preserve this exact revision and prior candidate. Documentation-only evidence updates are not the candidate revision. No stable release/tag promotion.
+
+## 2026-12-01 release-readiness audit and continuation
+The last independently verified integrated package is still v0.7.0 at 6d727690 (run 46385149726). Later development is not the same candidate; this PR synchronizes version metadata to 0.8.0 as an unverified release candidate. Preserve that package and avoid representing newer feature builds as its accepted installer.
+
+Integrated history after that checkpoint:
+- PRs #34–#37: real hosted Ollama, Kokoro, Chatterbox and chained Whisper/Ollama/Chatterbox checks; these are synthetic/hosted evidence, not physical client UAT.
+- PRs #38–#39: installed Windows alternate shortcuts and startup recovery, live knowledge indexing/retrieval lifecycle.
+- PRs #40–#43: sentence chunk latency, explicit lightweight profile, warm speech benchmarks and preset privacy contract.
+- PRs #44–#47: opt-in one-shot wake, early endpoint, bounded 30-second wait, Whisper context cache with timed eviction.
+- PRs #48–#50: experimental offline wake grammar, follow-up command window, bounded in-memory native candidate adapter. PR #50 passed engineering 46588574089 and wake detector 46588574010; merged f643732.
+- PR #51 (not merged at audit): five-minute explicitly armed listening beta. Wake detector 46591251975 passed; engineering 46591252059 failed only the existing PowerShell subprocess success test on a 12-second timeout; 17 native tests passed and four live tests were ignored by the ordinary unit suite. Browser and all three core jobs passed. Do not merge until corrected engineering and wake gates pass.
+
+Release work order (avoid repetitive small feature branches):
+1. Resolve PR #51 and verify the exact new head. Keep the production desktop deadlines; distinguish success, output overflow, process failure and deadline tests.
+2. Version metadata is synchronized to v0.8.0 in the corrected PR #51. After passing CI and merge, verify a fresh exact-main artifact and digest. No stable promotion.
+3. Use the existing live-model, speech and pipeline workflows against the candidate revision; add synthetic-only wake performance evidence and capture cancellation/visibility cases. Record results under the exact candidate, not a different SHA.
+4. Complete every feasible automated installation, model, hotkey, recovery, knowledge, privacy, and UI gate. Remaining physical Windows 11 microphone, audio output, multi-monitor/DPI and real hardware resource measurements must be recorded as blocked until actual evidence exists. Android remains deferred behind Windows-first acceptance.
+5. Do not add unrelated features or keep rebuilding unchanged candidates once all feasible engineering acceptance is green; report the actual remaining blockers.
