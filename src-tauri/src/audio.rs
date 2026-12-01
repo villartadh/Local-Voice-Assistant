@@ -492,9 +492,13 @@ mod tests {
         assert!(format_ok);
         let bytes = pcm.unwrap();
         assert!(bytes.len() % 2 == 0);
-        let audio = bytes.chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]]) as f32 / 32768.0).collect();
-        let transcript = transcribe(audio, &model, "en").unwrap();
-        let accepted = voice_core::is_wake_phrase(&transcript);
+        let audio: Vec<f32> = bytes.chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]]) as f32 / 32768.0).collect();
+        #[cfg(windows)]
+        let candidate = crate::wake_detector::classify(&audio).unwrap();
+        #[cfg(not(windows))]
+        let candidate = true;
+        println!("{}", if candidate { "NATIVE_WAKE_YES" } else { "NATIVE_WAKE_NO" });
+        let accepted = candidate && voice_core::is_wake_phrase(&transcribe(audio, &model, "en").unwrap());
         println!("{}", if accepted { "WAKE_VERIFY_YES" } else { "WAKE_VERIFY_NO" });
     }
     #[test]

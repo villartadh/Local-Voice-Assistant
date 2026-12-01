@@ -5,6 +5,8 @@ on:
       - 'scripts/test-windows-wake-detector.ps1'
       - 'core/src/lib.rs'
       - 'src-tauri/src/audio.rs'
+      - 'src-tauri/src/wake_detector.*'
+      - 'src-tauri/src/main.rs'
       - '.github/workflows/wake-detector.yml'
   workflow_dispatch:
 permissions:
