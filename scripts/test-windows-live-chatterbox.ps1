@@ -24,6 +24,9 @@ try {
     $env:CHATTERBOX_ALLOW_BUILTIN_VOICE = '1'
     $env:CHATTERBOX_PORT = '18881'
     $env:VOICE_DIRECTORY = Join-Path $dir 'voices'
+    & $python scripts/test-managed-speech-lifecycle.py
+    if ($LASTEXITCODE -ne 0) { throw 'Managed speech lifecycle failed' }
+    $report.managed_lifecycle='PASS'
     $server = Start-Process -FilePath $python -ArgumentList @('server/chatterbox_server.py') -PassThru -RedirectStandardOutput (Join-Path $dir 'server.out') -RedirectStandardError (Join-Path $dir 'server.err')
     $ready = $false
     for ($i=0; $i -lt 180; $i++) {

@@ -1,5 +1,6 @@
 use serde_json::{json,Value};
 use tauri::Manager;
+pub const SPEECH_URL: &str = "http://127.0.0.1:18881";
 pub const PORTABLE_URL: &str = "http://127.0.0.1:11435";
 #[cfg(windows)]
 mod windows {
@@ -35,6 +36,31 @@ mod windows {
         Ok(())
     }
     static SPEECH_INSTALLING:AtomicBool=AtomicBool::new(false);
+    static SPEECH_SERVER:Mutex<Option<Child>>=Mutex::new(None);
+    fn speech_running()->bool{
+        let Ok(mut server)=SPEECH_SERVER.lock() else{return false};
+        if let Some(child)=server.as_mut(){if matches!(child.try_wait(),Ok(None)){return true;}}
+        *server=None;false
+    }
+    pub fn stop_speech()->Result<(),String>{
+        let mut server=SPEECH_SERVER.lock().map_err(|_|"Speech runtime lock unavailable.")?;
+        if let Some(mut child)=server.take(){
+            // Closing the ownership pipe also stops the Python interpreter behind the Windows venv launcher.
+            drop(child.stdin.take());
+            let deadline=Instant::now()+Duration::from_secs(5);
+            loop {match child.try_wait(){
+                Ok(Some(_))=>break,
+                Ok(None) if Instant::now()<deadline=>std::thread::sleep(Duration::from_millis(100)),
+                _=>{if child.kill().is_err(){*server=Some(child);return Err("Could not stop managed speech.".into());}let _=child.wait();break;}
+            }}
+        }
+        Ok(())
+    }
+    fn original_weights(dir:&Path)->bool{
+        ["ve.safetensors","t3_cfg.safetensors","s3gen.safetensors","tokenizer.json","conds.pt"].iter()
+            .all(|name|dir.join(name).metadata().is_ok_and(|m|m.is_file()&&m.len()>0))
+    }
+
     struct SpeechSlot;
     impl Drop for SpeechSlot {fn drop(&mut self){SPEECH_INSTALLING.store(false,Ordering::Release);}}
     fn speech_python(root:&Path)->Option<PathBuf>{
@@ -51,12 +77,12 @@ mod windows {
     }
     pub async fn speech_action(window:tauri::WebviewWindow,action:&str)->Result<Value,String>{
         let root=root(&window)?;
+        let models=root.parent().ok_or("Speech model directory unavailable.")?.join("models/chatterbox");
+        let _slot=if action=="status"{None}else{if SPEECH_INSTALLING.swap(true,Ordering::AcqRel){return Err("Another speech operation is in progress.".into());}Some(SpeechSlot)};
         match action {
             "status"=>{},
             "install"=>{
                 if speech_python(&root).is_none(){
-                    if SPEECH_INSTALLING.swap(true,Ordering::AcqRel){return Err("Speech setup is already running.".into());}
-                    let _slot=SpeechSlot;
                     let python=base_python().ok_or("Install 64-bit Python 3.11 in its standard Windows location first.")?;
                     let script=window.app_handle().path().resolve("setup-chatterbox-runtime.ps1",tauri::path::BaseDirectory::Resource).map_err(|_|"Speech setup resource unavailable.")?;
                     let system=std::env::var_os("SystemRoot").ok_or("Windows SystemRoot unavailable.")?;
@@ -76,9 +102,41 @@ mod windows {
                     if speech_python(&root).is_none(){return Err("Speech environment was not verified.".into());}
                 }
             },
+            "start"=>{
+                let python=speech_python(&root).ok_or("Install the speech environment first.")?;
+                if !original_weights(&models){return Err("Download Chatterbox Original model weights first.".into());}
+                if !speech_running(){
+                    let script=window.app_handle().path().resolve("chatterbox_server.py",tauri::path::BaseDirectory::Resource).map_err(|_|"Speech adapter resource unavailable.")?;
+                    let listener=std::net::TcpListener::bind("127.0.0.1:18881").map_err(|_|"Speech port 18881 is occupied. Existing services will not be stopped.")?;
+                    let session=format!("{}-{}",std::process::id(),std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_err(|_|"System clock unavailable.")?.as_nanos());
+                    let client=reqwest::Client::builder().no_proxy().redirect(reqwest::redirect::Policy::none()).timeout(Duration::from_secs(2)).build().map_err(|_|"Speech health client unavailable.")?;
+                    {let mut server=SPEECH_SERVER.lock().map_err(|_|"Speech runtime lock unavailable.")?;
+                    if server.is_some(){return Err("Speech runtime is already starting.".into());}
+                    drop(listener);
+                    let child=Command::new(python).arg("-I").arg(script)
+                        .env("CHATTERBOX_MANAGED_SESSION",&session).env("CHATTERBOX_VARIANT","original").env("CHATTERBOX_DEVICE","cpu")
+                        .env("CHATTERBOX_MODEL_DIRECTORY",&models).env("CHATTERBOX_ALLOW_BUILTIN_VOICE","1")
+                        .env("CHATTERBOX_PORT","18881").env("VOICE_DIRECTORY",root.join("speech-voices"))
+                        .env("HF_HUB_OFFLINE","1").env("TRANSFORMERS_OFFLINE","1")
+                        .stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null()).creation_flags(0x08000000)
+                        .spawn().map_err(|_|"Could not start managed speech.")?;
+                    *server=Some(child);
+                    }
+                    let mut ready=false;
+                    for _ in 0..60{
+                        if !speech_running(){break;}
+                        if let Ok(resp)=client.get(format!("{SPEECH_URL}/health")).send().await{
+                            if resp.status().is_success() && resp.json::<Value>().await.is_ok_and(|v|v["managed_session"]==session.as_str() && v["variant"]=="original"){ready=true;break;}
+                        }
+                        tokio::time::sleep(Duration::from_secs(1)).await;
+                    }
+                    if !ready{let _=stop_speech();return Err("Managed speech did not become ready. Check the local runtime and weights.".into());}
+                }
+            },
+            "stop"=>{tokio::task::spawn_blocking(stop_speech).await.map_err(|_|"Speech shutdown interrupted.")??;},
             _=>return Err("Unknown speech runtime action.".into()),
         }
-        Ok(json!({"supported":true,"python_available":base_python().is_some(),"installed":speech_python(&root).is_some(),"partial":root.join("chatterbox-0.1.7").exists() && speech_python(&root).is_none()}))
+        Ok(json!({"supported":true,"python_available":base_python().is_some(),"installed":speech_python(&root).is_some(),"partial":root.join("chatterbox-0.1.7").exists() && speech_python(&root).is_none(),"weights_found":original_weights(&models),"running":speech_running(),"url":SPEECH_URL}))
     }
     pub async fn action(window:tauri::WebviewWindow,action:&str)->Result<Value,String>{
         let root=root(&window)?;
@@ -140,11 +198,11 @@ pub async fn managed_ollama(window:tauri::WebviewWindow,action:String)->Result<V
     #[cfg(windows)] {windows::action(window,&action).await}
     #[cfg(not(windows))] {let _=(window,action);Ok(json!({"supported":false,"installed":false,"running":false,"url":PORTABLE_URL}))}
 }
-pub fn stop_owned_runtime(){#[cfg(windows)]{let _=windows::stop();}}
+pub fn stop_owned_runtime(){#[cfg(windows)]{let _=windows::stop_speech();let _=windows::stop();}}
 
 #[tauri::command]
 pub async fn managed_speech(window:tauri::WebviewWindow,action:String)->Result<Value,String>{
     if window.label()!="settings"{return Err("Speech setup is only available from Settings.".into());}
     #[cfg(windows)] {windows::speech_action(window,&action).await}
-    #[cfg(not(windows))] {let _=(window,action);Ok(json!({"supported":false,"python_available":false,"installed":false,"partial":false}))}
+    #[cfg(not(windows))] {let _=(window,action);Ok(json!({"supported":false,"python_available":false,"installed":false,"partial":false,"weights_found":false,"running":false,"url":SPEECH_URL}))}
 }

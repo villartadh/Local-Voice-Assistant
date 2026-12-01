@@ -104,7 +104,7 @@ function Settings(){
  const [progress,setProgress]=useState({completed:0,total:0});
  const [downloaded,setDownloaded]=useState<Record<string,string>>({});
  const [stopping,setStopping]=useState(false);
- const [speechStatus,setSpeechStatus]=useState<{supported:boolean;python_available:boolean;installed:boolean;partial:boolean}|null>(null);
+ const [speechStatus,setSpeechStatus]=useState<{supported:boolean;python_available:boolean;installed:boolean;partial:boolean;weights_found:boolean;running:boolean;url:string}|null>(null);
  const [runtimeStatus,setRuntimeStatus]=useState<{supported:boolean;installed:boolean;running:boolean;url:string;version?:string}|null>(null);
  useEffect(()=>{content.current?.scrollTo(0,0)},[tab]);
  useEffect(()=>{let dispose=false;let off:(()=>void)|undefined;subscribeDownloads(p=>setProgress(p)).then(f=>{if(dispose)f();else off=f});return()=>{dispose=true;off?.()}},[]);
@@ -172,7 +172,10 @@ function Settings(){
  };
  const speechAction=(action:string)=>{
   if(action==='install'&&!confirm('Install the pinned CPU Chatterbox Original speech environment? Requires Python 3.11, internet access and several GB of disk space. This does not start speech services.'))return;
-  void task(async()=>{const status=await command<{supported:boolean;python_available:boolean;installed:boolean;partial:boolean}>('managed_speech',{action});setSpeechStatus(status);
+  if(action==='start'&&!confirm('Start local Chatterbox Original with its built-in voice? The endpoint will be selected in draft settings. No internet model downloads are permitted while running.'))return;
+  void task(async()=>{const status=await command<{supported:boolean;python_available:boolean;installed:boolean;partial:boolean;weights_found:boolean;running:boolean;url:string}>('managed_speech',{action});setSpeechStatus(status);
+   if(action==='start'&&status.running){set('tts_url',status.url);set('tts_provider','chatterbox');set('voice','default');set('tts_enabled',true);setNotice('Speech server ready; model loads on first request. Save settings to use the local endpoint.');return;}
+   if(action==='stop'){setNotice('Managed speech stopped. Saved settings are unchanged.');return;}
    setNotice(!status.supported?'Speech setup is Windows-only.':status.installed?'Speech environment installed. Service launch and voice generation are separate.':status.partial?'Incomplete installation; existing files preserved.':status.python_available?'Python 3.11 found. You can install the speech environment.':'Python 3.11 not found in a standard Windows location.');
   });
  };
@@ -212,8 +215,10 @@ function Settings(){
  </div>
  <div className="section-box"><h2>Chatterbox Original runtime (Windows)</h2><p className="description">Optional CPU environment using an existing 64-bit Python 3.11 installation. This installs the speech dependencies, not the model weights or a running service.</p>
  <button disabled={busy||!loaded} onClick={()=>speechAction('status')}>Check speech runtime</button>
- {speechStatus&&<p className="description">{!speechStatus.supported?'Not supported on this platform.':speechStatus.installed?'Speech environment installed':speechStatus.partial?'Incomplete installation; existing files preserved':speechStatus.python_available?'Python 3.11 found':'Python 3.11 not found in a standard location'}</p>}
- <button disabled={busy||!loaded||speechStatus?.supported===false||speechStatus?.installed||speechStatus?.partial||speechStatus?.python_available===false} onClick={()=>speechAction('install')}>Install Chatterbox Original runtime</button></div>
+ {speechStatus&&<p className="description">{!speechStatus.supported?'Not supported on this platform.':speechStatus.running?'Managed speech process running':speechStatus.installed?'Speech environment installed':speechStatus.partial?'Incomplete installation; existing files preserved':speechStatus.python_available?'Python 3.11 found':'Python 3.11 not found in a standard location'}</p>}
+ <button disabled={busy||!loaded||speechStatus?.supported===false||speechStatus?.installed||speechStatus?.partial||speechStatus?.python_available===false} onClick={()=>speechAction('install')}>Install Chatterbox Original runtime</button>
+ <p className="description">{speechStatus?.weights_found?'Original weight files found (inference not verified).':'Download Chatterbox Original weights, then check speech runtime.'}</p>
+ <div className="actions"><button disabled={busy||!loaded||!speechStatus?.installed||!speechStatus.weights_found||speechStatus.running} onClick={()=>speechAction('start')}>Start speech</button><button disabled={busy||!loaded||!speechStatus?.running} onClick={()=>speechAction('stop')}>Stop speech</button></div></div>
  {inventory&&<p className="description">Ollama: {inventory.health.ollama_reachable?'reachable':'not confirmed'} · Whisper: {inventory.managed_whisper_path?'file found (not verified)':'not found'}</p>}</div>
  {catalog.map(([id,title,description,requirement],index)=><div className="section-box model-card" key={id}>{[0,1,5].includes(index)&&<div className="eyebrow model-group">{index===0?'Speech recognition':index===1?'Local intelligence':'Voice output'}</div>}<div className="model-heading"><div><h2>{title} {(id==='qwen-small'||id==='chatterbox-nano')&&<span className="model-recommended">Recommended</span>}</h2><p>{description}</p><small>{requirement}</small></div><button className="primary" disabled={busy||!loaded} onClick={()=>void download(id,title)}>{downloading===id?'Downloading…':downloaded[id]?'Download again':'Download'}</button></div>
  {downloading===id&&<div role="status"><progress aria-label={title+' download progress'} max={progress.total||undefined} value={progress.total?progress.completed:undefined}/><small>{progress.total?Math.round(progress.completed/progress.total*100)+'% of current file or layer':'Downloading or verifying…'}</small>{id!=='kokoro'&&<button disabled={stopping} onClick={()=>void stopWaiting()}>{stopping?'Stopping…':ollamaModels[id]?'Stop waiting':'Cancel download'}</button>}</div>}

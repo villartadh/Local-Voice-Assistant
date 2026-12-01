@@ -6,7 +6,20 @@ No request accepts arbitrary paths or external URLs.
 import io
 import os
 import threading
+import sys
 import wave
+
+# Managed mode exits when the owning desktop process closes its stdin pipe.
+# Start this watchdog before expensive imports so even startup is bounded by owner lifetime.
+MANAGED_SESSION = os.getenv("CHATTERBOX_MANAGED_SESSION", "")
+if __name__ == "__main__" and MANAGED_SESSION:
+    def watch_owner():
+        try:
+            sys.stdin.buffer.read()
+        finally:
+            os._exit(0)
+    threading.Thread(target=watch_owner, daemon=True).start()
+
 import torch
 from pathlib import Path
 
@@ -57,7 +70,7 @@ def get_model():
 
 @app.get("/health")
 def health():
-    return {"status": "server_running", "model_loaded": model is not None, "variant": VARIANT}
+    return {"status": "server_running", "model_loaded": model is not None, "variant": VARIANT, "managed_session": MANAGED_SESSION}
 
 
 @app.post("/v1/audio/speech")
