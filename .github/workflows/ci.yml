@@ -59,6 +59,8 @@ jobs:
         shell: pwsh
         run: ./scripts/prepare-windows-build.ps1
       - run: cargo test --locked --manifest-path src-tauri/Cargo.toml
+      - name: Real native pinned model download
+        run: cargo test --locked --manifest-path src-tauri/Cargo.toml live_native_whisper_download -- --ignored
       - name: Real native Whisper with synthetic Windows speech
         shell: pwsh
         timeout-minutes: 10

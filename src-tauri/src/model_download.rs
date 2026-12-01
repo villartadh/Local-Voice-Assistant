@@ -1,6 +1,6 @@
 use serde_json::{json, Value};
 use std::sync::atomic::{AtomicBool, Ordering};
-use tauri::{Emitter, Manager};
+use tauri::Emitter;
 static BUSY: AtomicBool = AtomicBool::new(false);
 static STOP_WAITING: AtomicBool = AtomicBool::new(false);
 static OLLAMA_ACTIVE: AtomicBool = AtomicBool::new(false);
@@ -78,6 +78,7 @@ pub async fn download_model(window: tauri::WebviewWindow, id: String, config: vo
         if !success || !buffer.is_empty() { return Err("Ollama did not confirm completion. Scan and retry.".into()); }
         return Ok(json!({"message":"Ollama confirmed model download.","model":tag}));
     }
+    if crate::hf_download::supports(&id) { return crate::hf_download::download(&window,&id).await; }
     #[cfg(windows)]
     {
         let result = windows_download(&window, &id).await?;
@@ -87,34 +88,9 @@ pub async fn download_model(window: tauri::WebviewWindow, id: String, config: vo
     { Err("This download currently requires Windows.".into()) }
 }
 #[cfg(windows)]
-async fn windows_download(window: &tauri::WebviewWindow, id: &str) -> Result<Value, String> {
+async fn windows_download(_window: &tauri::WebviewWindow, id: &str) -> Result<Value, String> {
     use std::{path::PathBuf, os::windows::process::CommandExt, process::{Command, Stdio}};
-    let local = window.app_handle().path().local_data_dir().map_err(|_| "Local application data is unavailable.")?;
     let (mut cmd, result) = match id {
-        "whisper" => {
-            let script = window.app_handle().path().resolve("setup-models.ps1", tauri::path::BaseDirectory::Resource).map_err(|_| "Setup resource unavailable.")?;
-            let root = std::env::var_os("SystemRoot").ok_or("Windows SystemRoot is missing.")?;
-            let mut c = Command::new(PathBuf::from(root).join("System32/WindowsPowerShell/v1.0/powershell.exe"));
-            c.args(["-NoProfile","-NonInteractive","-File"]).arg(script).arg("-DownloadWhisperOnly");
-            (c, json!({"message":"Whisper downloaded and checksum verified.","path":local.join("LocalVoiceAssistant/models/ggml-base.bin")}))
-        }
-        "chatterbox" | "chatterbox-nano" | "chatterbox-turbo" => {
-            let python = local.join("Programs/Python/Python311/python.exe");
-            if !python.is_file() { return Err("Install Python 3.11 and huggingface_hub first (see server setup guide).".into()); }
-            let (repo, revision, t3, label) = match id {
-                "chatterbox-nano" => ("ResembleAI/chatterbox-nano", "71ccd1d0081b430592cea481f4307e764e07bc64", "t3_nano_v1.safetensors", "Nano"),
-                "chatterbox-turbo" => ("ResembleAI/chatterbox-turbo", "749d1c1a46eb10492095d68fbcf55691ccf137cd", "t3_turbo_v1.safetensors", "Turbo"),
-                _ => ("ResembleAI/chatterbox", "5bb1f6ee58e50c3b8d408bc82a6d3740c2db6e18", "t3_cfg.safetensors", "Original"),
-            };
-            let dir = local.join("LocalVoiceAssistant/models").join(id);
-            let mut c = Command::new(python);
-            // No user-supplied repositories, Python source or credentials.
-            c.env_remove("HF_TOKEN").env_remove("HUGGING_FACE_HUB_TOKEN")
-                .env_remove("HF_ENDPOINT").env("HF_HUB_DISABLE_IMPLICIT_TOKEN","1")
-                .env("HF_HUB_DISABLE_TELEMETRY","1").env("HF_HUB_DISABLE_XET","1");
-            c.args(["-I","-c","import sys; from pathlib import Path; from huggingface_hub import snapshot_download; files=['ve.safetensors',sys.argv[4],'conds.pt']+(['s3gen.safetensors','tokenizer.json'] if sys.argv[4]=='t3_cfg.safetensors' else ['s3gen_meanflow.safetensors','added_tokens.json','merges.txt','special_tokens_map.json','tokenizer_config.json','vocab.json']); snapshot_download(repo_id=sys.argv[2],revision=sys.argv[3],local_dir=sys.argv[1],allow_patterns=files,token=False); assert all((Path(sys.argv[1])/f).is_file() and (Path(sys.argv[1])/f).stat().st_size>0 for f in files)"]).arg(&dir).args([repo,revision,t3]);
-            (c, json!({"message":format!("Chatterbox {label} weights downloaded. Configure and start the speech adapter separately."),"path":dir}))
-        }
         "kokoro" => {
             let root = std::env::var_os("ProgramFiles").ok_or("Program Files unavailable.")?;
             let docker = PathBuf::from(root).join("Docker/Docker/resources/bin/docker.exe");

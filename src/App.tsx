@@ -131,9 +131,9 @@ function Settings(){
   ['qwen-large','Qwen3 4B','Higher-capacity chat','Ollama · running local service required'],
   ['embedding','Nomic Embed Text','Knowledge search','Ollama · running local service required'],
   ['vision','LLaVA','Optional screen analysis','Ollama · several GB'],
-  ['chatterbox-nano','Chatterbox Nano','Lightweight CPU voice · ~2 GB','Python 3.11 + huggingface_hub required'],
-  ['chatterbox-turbo','Chatterbox Turbo','Faster voice · ~3.2 GB','Python 3.11 + huggingface_hub required'],
-  ['chatterbox','Chatterbox Original','Voice output weights · Windows','Python 3.11 + huggingface_hub required'],
+  ['chatterbox-nano','Chatterbox Nano','Lightweight CPU voice · ~2 GB','Native weight download · Python runtime for playback'],
+  ['chatterbox-turbo','Chatterbox Turbo','Faster voice · ~3.2 GB','Native weight download · Python runtime for playback'],
+  ['chatterbox','Chatterbox Original','Voice output weights · Windows','Native weight download · Python runtime for playback'],
   ['kokoro','Kokoro CPU','Voice output container · Windows','Docker Desktop required'],
  ];
  const download=async(id:string,title:string)=>{
@@ -190,7 +190,7 @@ function Settings(){
  <button disabled={busy||!loaded} onClick={scan}>Refresh installed models</button>
  {inventory&&<p className="description">Ollama: {inventory.health.ollama_reachable?'reachable':'not confirmed'} · Whisper: {inventory.managed_whisper_path?'file found (not verified)':'not found'}</p>}</div>
  {catalog.map(([id,title,description,requirement],index)=><div className="section-box model-card" key={id}>{[0,1,5].includes(index)&&<div className="eyebrow model-group">{index===0?'Speech recognition':index===1?'Local intelligence':'Voice output'}</div>}<div className="model-heading"><div><h2>{title} {(id==='qwen-small'||id==='chatterbox-nano')&&<span className="model-recommended">Recommended</span>}</h2><p>{description}</p><small>{requirement}</small></div><button className="primary" disabled={busy||!loaded} onClick={()=>void download(id,title)}>{downloading===id?'Downloading…':downloaded[id]?'Download again':'Download'}</button></div>
- {downloading===id&&<div role="status"><progress aria-label={title+' download progress'} max={progress.total||undefined} value={progress.total?progress.completed:undefined}/><small>{progress.total?Math.round(progress.completed/progress.total*100)+'% of current layer':'Downloading or verifying…'}</small>{ollamaModels[id]&&<button disabled={stopping} onClick={()=>void stopWaiting()}>{stopping?'Stopping…':'Stop waiting'}</button>}</div>}
+ {downloading===id&&<div role="status"><progress aria-label={title+' download progress'} max={progress.total||undefined} value={progress.total?progress.completed:undefined}/><small>{progress.total?Math.round(progress.completed/progress.total*100)+'% of current file or layer':'Downloading or verifying…'}</small>{ollamaModels[id]&&<button disabled={stopping} onClick={()=>void stopWaiting()}>{stopping?'Stopping…':'Stop waiting'}</button>}</div>}
  {downloaded[id]&&<p className="pass">{downloaded[id]}</p>}
  {installed(id)&&<p className="pass">Installed tag detected</p>}
  {(installed(id)||(downloaded[id]&&ollamaModels[id])||(id==='whisper'&&inventory?.managed_whisper_path))&&<button disabled={busy||!loaded} onClick={()=>useModel(id)}>Use {title}</button>}
