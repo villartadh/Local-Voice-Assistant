@@ -20,3 +20,6 @@ Candidate packaging procedure:
 The v0.7.0 candidate consolidates optional local inference and speech, runtime hardening, and text/DOCX/PDF knowledge import. Fresh CI and exact integrated installer evidence are required before engineering acceptance. The v0.6.0 source and artifacts remain separate; do not promote either candidate to stable before real device UAT.
 The installer smoke test is engineering evidence only, not proof of actual microphone,
 hotkeys, playback, local models or hardware acceptance.
+
+## v0.8.0 candidate (not yet engineering accepted)
+Consolidates the post-v0.7.0 hosted live-model tests, recovery and real knowledge checks, lightweight profile, model-cache work and explicitly armed wake sessions. Preserve v0.7.0 at 6d727690 and its recorded artifact. The new version is not a stable release; acquire exact integrated-main engineering and installer evidence after PR #51 passes, then follow the expanded UAT checklist. No physical acceptance is inferred from hosted CI.

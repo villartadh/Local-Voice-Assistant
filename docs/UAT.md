@@ -37,3 +37,9 @@ Primary release gate: run all cases against the precise packaged version, Window
 - [ ] Upgrade from a backed-up previous candidate. Preserve configuration and indexed knowledge. Restore the backup only after quitting the app. Do not promote stable if any required physical case remains blocked.
 
 Record each physical case as PASS, FAIL, or BLOCKED, with the exact candidate source, installer digest, Windows build, selected model versions, hardware, and measured latency. Do not include private document text or recordings in shared evidence.
+
+## Post-v0.7.0 wake and performance acceptance (candidate pending)
+- [ ] Verify one-shot eight-second, explicit 30-second wait and five-minute beta on the intended Windows 11 hardware. Confirm visible microphone status, no automatic startup, and no recording after Stop, Dismiss, expiry or failed recognizer.
+- [ ] Say the exact wake phrase alone, wait for the follow-up prompt, issue a command within eight seconds. Reject similar names, conversation and repeated wake phrase without a command. Test ambient noise, multiple speakers, Filipino/Cebuano accents, and actual selected microphones. The beta detector is English-only; no claim of multilingual wake detection.
+- [ ] Confirm silence and unrelated speech rearm only within the same visible five-minute session and never create chat history or send a prompt. No microphone during candidate classification; report missed speech in that interval.
+- [ ] Measure first/repeated wake latency, false activations, missed wake phrases, idle and active CPU, RAM, and model memory eviction on the Ryzen 7 5700G / 16 GB / GTX 1050 Ti target. Record sample counts, environment and methodology; hosted synthetic speech is not this acceptance.
