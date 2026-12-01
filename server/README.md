@@ -10,3 +10,8 @@ $env:CHATTERBOX_VARIANT="nano"
 .\.venv\Scripts\python.exe server/chatterbox_server.py
 ```
 If the installed release does not provide Nano, select `turbo` or install a pinned upstream revision that does. Generation may download model weights on first use; after caching them, configure an offline model environment (HF_HUB_OFFLINE=1) and test with networking disabled. The service binds only to 127.0.0.1. This server is a development adapter and has not been benchmarked with the actual Chatterbox weights. Never expose it on a public interface.
+
+### Weights downloaded in the Windows app
+In Settings > Models, Chatterbox Original downloads the pinned upstream original model files into the managed model folder. It requires Python 3.11 at the standard per-user installation location with `huggingface_hub` installed. In the speech-server environment, set `CHATTERBOX_MODEL_DIRECTORY` to that folder (normally `%LOCALAPPDATA%\LocalVoiceAssistant\models\chatterbox`) before starting the adapter. This explicitly selects the original model; Nano and Turbo are not provisioned by this downloader. The server still requires its dependencies and a consented voice reference.
+
+Kokoro CPU downloads the pinned container image using an already-installed Docker Desktop. Start the compatible speech container separately and configure its loopback endpoint in Settings. Download success does not prove speech generation.

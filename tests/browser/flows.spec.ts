@@ -308,3 +308,22 @@ test('PDF import previews embedded text and rejects an invalid PDF',async({page}
  await expect(page.getByLabel('Source name')).toHaveValue('prices.pdf');
  await expect(page.getByPlaceholder('Paste your notes here…')).toHaveValue('Shop price 25 pesos');
 });
+
+test('models catalog and preview failure are explicit; navigation resets scroll',async({page})=>{
+ await page.goto('/?settings=1&setup=1&demoModels=1');
+ await page.getByRole('button',{name:'Download models',exact:true}).click();
+ await expect(page.getByRole('heading',{name:'Models',exact:true})).toBeVisible();
+ await expect(page.getByRole('button',{name:'Download',exact:true})).toHaveCount(7);
+ await page.getByRole('button',{name:'Refresh installed models'}).click();
+ await expect(page.getByText('Installed tag detected')).toHaveCount(3);
+ page.once('dialog',d=>d.accept());
+ await page.getByRole('button',{name:'Download',exact:true}).first().click();
+ await expect(page.getByRole('status')).toContainText('unavailable in UI preview');
+ await page.getByRole('button',{name:'Diagnostics',exact:true}).click();
+ await page.getByRole('button',{name:'Check services'}).click();
+ const notice=page.getByRole('status');
+ await expect(notice).toContainText('Checked saved settings');
+ expect(await notice.evaluate(e=>e.scrollHeight<=e.clientHeight+1)).toBe(true);
+ await page.getByRole('button',{name:'Models',exact:true}).click();
+ expect(await page.locator('.settings-content').evaluate(e=>e.scrollTop)).toBe(0);
+});

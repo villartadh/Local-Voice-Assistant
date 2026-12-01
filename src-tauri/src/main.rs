@@ -3,6 +3,7 @@ mod audio;
 mod desktop;
 mod diagnostic_counts;
 mod runtime;
+mod model_download;
 #[cfg(any(windows, test))]
 mod wake_detector;
 fn main() {

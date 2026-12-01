@@ -17,6 +17,7 @@ app = FastAPI(title="Local Chatterbox speech")
 VOICES = Path(os.getenv("VOICE_DIRECTORY", "voices")).resolve()
 DEVICE = os.getenv("CHATTERBOX_DEVICE", "cpu")
 VARIANT = os.getenv("CHATTERBOX_VARIANT", "nano").lower()
+MODEL_DIRECTORY = os.getenv("CHATTERBOX_MODEL_DIRECTORY")
 lock = threading.Lock()
 model = None
 
@@ -31,7 +32,10 @@ class Speech(BaseModel):
 def get_model():
     global model
     if model is None:
-        if VARIANT == "nano":
+        if MODEL_DIRECTORY:
+            from chatterbox.tts import ChatterboxTTS
+            model = ChatterboxTTS.from_local(MODEL_DIRECTORY, DEVICE)
+        elif VARIANT == "nano":
             from chatterbox.tts_turbo import ChatterboxTurboTTS
             model = ChatterboxTurboTTS.from_pretrained(device=DEVICE, nano=True)
         elif VARIANT == "turbo":

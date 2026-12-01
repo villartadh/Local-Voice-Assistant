@@ -1012,7 +1012,8 @@ pub fn run() {
             diagnostics,
             runtime_diagnostic_counts,
             scan_local_setup,
-            launch_windows_model_setup
+            launch_windows_model_setup,
+            crate::model_download::download_model
         ])
         .run(tauri::generate_context!())
         .expect("Voice Assistant failed to start");

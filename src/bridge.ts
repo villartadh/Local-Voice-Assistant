@@ -74,6 +74,7 @@ export async function command<T=void>(name:string,args:Record<string,unknown>={}
  value=name==='scan_local_setup'?{health,managed_whisper_path:demo?path:null}:health;
  break;
  }
+ case 'download_model':throw new Error('Model downloads are unavailable in UI preview.');
  case 'launch_windows_model_setup':throw new Error('Model downloads are unavailable in UI preview.');
  case 'list_sources':value=[...sources];break;
  case 'ingest_source':checkSource(String(args.name),args.expectedRevision);value=storeSource(String(args.name),String(args.text));break;
@@ -93,4 +94,9 @@ export async function command<T=void>(name:string,args:Record<string,unknown>={}
 export async function subscribe(cb:(event:VoiceEvent)=>void){
  if(native)return listen<VoiceEvent>('voice-event',e=>cb(e.payload));
  emit=cb;return()=>{if(emit===cb)emit=()=>{}};
+}
+
+export async function subscribeDownloads(cb:(event:{id:string;completed:number;total:number})=>void){
+ if(native)return listen<{id:string;completed:number;total:number}>('model-download-progress',e=>cb(e.payload));
+ return ()=>{};
 }
