@@ -1,0 +1,344 @@
+{
+  "schema": 1,
+  "candidate": "0.8.0",
+  "source_revision": "8232b0d9988739df1c434a6a94f4f8980c187e69",
+  "engineering": "PASS",
+  "physical_uat": "PENDING",
+  "release_promotion": "NOT_PROMOTED",
+  "archives": [
+    {
+      "artifact_id": 15462798705,
+      "run_id": 46597471235,
+      "zip_sha256": "94811469fc52abd357f05f041f181b056c63ebb26e7df60e404469f0dd23fab0",
+      "independently_verified": true,
+      "reports": {},
+      "installer": {
+        "filename": "Local Voice Assistant_0.8.0_x64-setup.exe",
+        "bytes": 4867580,
+        "sha256": "c188f9f3ccf11d88cbad35018f822b1e0cea437eb98f3571ceab0b4b7f4af042"
+      }
+    },
+    {
+      "artifact_id": 15462888367,
+      "run_id": 46597471235,
+      "zip_sha256": "c6b5bd0ddca3ef65c248f420fc43d5cf9d6a57cd90cbb4ee0a01278bd16b2daf",
+      "independently_verified": true,
+      "reports": {
+        "windows-installer-smoke.json": {
+          "schema": 1,
+          "version": "0.8.0",
+          "platform": "windows-x64",
+          "runner_os": "Microsoft Windows NT 10.0.26100.0",
+          "run_id": "46597471235",
+          "run_attempt": "1",
+          "source_revision": "8232b0d9988739df1c434a6a94f4f8980c187e69",
+          "release_promotion": "NOT_PROMOTED",
+          "tested_at_utc": "2026-12-01T07:33:38.5723940Z",
+          "engineering": {
+            "bundle": "PASS",
+            "silent_install": "PASS",
+            "installed_x64": "PASS",
+            "version": "PASS",
+            "provisioning_resource": "PASS",
+            "provisioning_offline_probe": "PASS",
+            "native_settings_window": "PASS",
+            "startup_liveness": "PASS",
+            "configured_restart": "PASS",
+            "corrupt_config_recovery": "PASS",
+            "silent_uninstall": "PASS"
+          },
+          "manual_uat": "PENDING",
+          "note": "Disposable Windows runner; actual Windows 11 client hardware, AI models, microphone and playback are not tested.",
+          "installer": "Local Voice Assistant_0.8.0_x64-setup.exe",
+          "installer_sha256": "c188f9f3ccf11d88cbad35018f822b1e0cea437eb98f3571ceab0b4b7f4af042",
+          "installer_size_bytes": 4867580,
+          "application_sha256": "2d3e518c154c6ebc959bfae9ad75cbd59f69f6afe77ea0306d5fd7cb420c0008",
+          "application_version": "0.8.0",
+          "native_hotkeys": {
+            "result": "PASS",
+            "profile": "default",
+            "talk": "PASS",
+            "dismiss": "PASS",
+            "physical_keyboard": "NOT_TESTED",
+            "physical_microphone": "NOT_TESTED"
+          },
+          "alternate_hotkeys": {
+            "result": "PASS",
+            "profile": "alternate",
+            "talk": "PASS",
+            "dismiss": "PASS",
+            "physical_keyboard": "NOT_TESTED",
+            "physical_microphone": "NOT_TESTED"
+          },
+          "result": "PASS"
+        }
+      }
+    },
+    {
+      "artifact_id": 15461574703,
+      "run_id": 46597471235,
+      "zip_sha256": "07e7316ba8e5d7ae4b42752606072635840028f2882f4e9d7f9c43a7c36a879c",
+      "independently_verified": true,
+      "reports": {
+        "windows-live-whisper.json": {
+          "schema": 1,
+          "source_revision": "8232b0d9988739df1c434a6a94f4f8980c187e69",
+          "run_id": "46597471235",
+          "test": "live_whisper_wake_phrase",
+          "model_sha256": "60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe",
+          "result": "PASS",
+          "physical_microphone": "NOT_TESTED",
+          "physical_playback": "NOT_TESTED",
+          "cases": [
+            {
+              "result": "PASS",
+              "name": "normal"
+            },
+            {
+              "result": "PASS",
+              "name": "wake"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "artifact_id": 15461913258,
+      "run_id": 46598132576,
+      "zip_sha256": "2057fc7c9f10fa0f8d1a57d3929a34217161b0ad4dacd5c98eb6662cbe869039",
+      "independently_verified": true,
+      "reports": {
+        "windows-live-ollama.json": {
+          "schema": 1,
+          "source_revision": "8232b0d9988739df1c434a6a94f4f8980c187e69",
+          "run_id": "46598132576",
+          "server_version": "0.40.18",
+          "server_sha256": "ca97292ac1e9acc77fcf473bb2741fa6acd12e3798f261b419680068b7cc4c16",
+          "model": "qwen3:1.7b",
+          "model_manifest_sha256": "8f68893c685c3ddff2aa3fffce2aa60a30bb2da65ca488b61fff134a4d1730e7",
+          "result": "PASS",
+          "physical_gpu": "NOT_TESTED",
+          "mode": "standalone",
+          "knowledge": {
+            "model": "nomic-embed-text:latest",
+            "manifest_sha256": "0a109f422b47e3a30ba2b10eca18548e944e8a23073ee3f3e947efcf3c45e59f",
+            "result": "PASS"
+          }
+        }
+      }
+    },
+    {
+      "artifact_id": 15463110529,
+      "run_id": 46598177532,
+      "zip_sha256": "0c648bd83cf5d4f0fcd2992b2699e09ae4d2963bb60993847812b7ac58c3e0ea",
+      "independently_verified": true,
+      "reports": {
+        "live-kokoro.json": {
+          "schema": 1,
+          "source_revision": "8232b0d9988739df1c434a6a94f4f8980c187e69",
+          "run_id": "46598177532",
+          "image": "ghcr.io/remsky/kokoro-fastapi-cpu@sha256:9f68713fb42c9ef31c876eb57150f7e7be37855c3ccdda7287dc8b7376525142",
+          "result": "PASS",
+          "physical_playback": "NOT_TESTED",
+          "windows_server": "NOT_TESTED"
+        }
+      }
+    },
+    {
+      "artifact_id": 15463061237,
+      "run_id": 46598177532,
+      "zip_sha256": "66411ad0c65a82079a3bb987959b79ff10799839499b50d92cee87cc9b1e83e4",
+      "independently_verified": true,
+      "reports": {
+        "windows-live-chatterbox.json": {
+          "schema": 1,
+          "source_revision": "8232b0d9988739df1c434a6a94f4f8980c187e69",
+          "run_id": "46598177532",
+          "package": "chatterbox-tts==0.1.7",
+          "model_revision": "5bb1f6ee58e50c3b8d408bc82a6d3740c2db6e18",
+          "result": "PASS",
+          "physical_playback": "NOT_TESTED",
+          "server": "test-only loopback adapter",
+          "mode": "standalone"
+        }
+      }
+    },
+    {
+      "artifact_id": 15461994056,
+      "run_id": 46598092724,
+      "zip_sha256": "3ff85cf1df5631f23de5009d8355be3f6e16ebf85b19fe1899401e2fe0bc1f83",
+      "independently_verified": true,
+      "reports": {
+        "windows-live-chatterbox.json": {
+          "schema": 1,
+          "source_revision": "8232b0d9988739df1c434a6a94f4f8980c187e69",
+          "run_id": "46598092724",
+          "package": "chatterbox-tts==0.1.7",
+          "model_revision": "5bb1f6ee58e50c3b8d408bc82a6d3740c2db6e18",
+          "result": "PASS",
+          "physical_playback": "NOT_TESTED",
+          "server": "test-only loopback adapter",
+          "mode": "pipeline_service"
+        },
+        "windows-live-pipeline.json": {
+          "schema": 1,
+          "source_revision": "8232b0d9988739df1c434a6a94f4f8980c187e69",
+          "run_id": "46598092724",
+          "result": "PASS",
+          "test": "synthetic STT to real LLM to real TTS",
+          "physical_microphone": "NOT_TESTED",
+          "physical_playback": "NOT_TESTED",
+          "installed_ui": "NOT_TESTED"
+        },
+        "windows-live-ollama.json": {
+          "schema": 1,
+          "source_revision": "8232b0d9988739df1c434a6a94f4f8980c187e69",
+          "run_id": "46598092724",
+          "server_version": "0.40.18",
+          "server_sha256": "ca97292ac1e9acc77fcf473bb2741fa6acd12e3798f261b419680068b7cc4c16",
+          "model": "qwen3:1.7b",
+          "model_manifest_sha256": "8f68893c685c3ddff2aa3fffce2aa60a30bb2da65ca488b61fff134a4d1730e7",
+          "result": "PASS",
+          "physical_gpu": "NOT_TESTED",
+          "mode": "pipeline_service"
+        },
+        "windows-live-whisper.json": {
+          "schema": 1,
+          "source_revision": "8232b0d9988739df1c434a6a94f4f8980c187e69",
+          "run_id": "46598092724",
+          "test": "live_voice_pipeline",
+          "model_sha256": "60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe",
+          "result": "PASS",
+          "physical_microphone": "NOT_TESTED",
+          "physical_playback": "NOT_TESTED",
+          "cases": [
+            {
+              "result": "PASS",
+              "name": "pipeline"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "artifact_id": 15462628704,
+      "run_id": 46598226461,
+      "zip_sha256": "c36024c26fcb602ec79ce38590b78fa825ab659c9bc0aa3dcf2b89380bb70f37",
+      "independently_verified": true,
+      "reports": {
+        "windows-wake-detector.json": {
+          "schema": 1,
+          "source_revision": "8232b0d9988739df1c434a6a94f4f8980c187e69",
+          "run_id": "46598226461",
+          "test": "windows-offline-wake-grammar",
+          "result": "PASS",
+          "physical_microphone": "NOT_TESTED",
+          "threshold": 0.8,
+          "candidate_threshold": 0.65,
+          "cases": [
+            {
+              "id": "positive-normal",
+              "expected": true,
+              "detected": true,
+              "confidence": 0.9297,
+              "elapsed_ms": 1346,
+              "error": false,
+              "strict_pass": true,
+              "candidate": true,
+              "native_candidate": true,
+              "verified": true,
+              "verification_error": false,
+              "pass": true
+            },
+            {
+              "id": "positive-slow",
+              "expected": true,
+              "detected": true,
+              "confidence": 0.9837,
+              "elapsed_ms": 128,
+              "error": false,
+              "strict_pass": true,
+              "candidate": true,
+              "native_candidate": true,
+              "verified": true,
+              "verification_error": false,
+              "pass": true
+            },
+            {
+              "id": "positive-fast",
+              "expected": true,
+              "detected": false,
+              "confidence": 0.765,
+              "elapsed_ms": 130,
+              "error": false,
+              "strict_pass": false,
+              "candidate": true,
+              "native_candidate": true,
+              "verified": true,
+              "verification_error": false,
+              "pass": true
+            },
+            {
+              "id": "negative-conversation",
+              "expected": false,
+              "detected": false,
+              "confidence": 0,
+              "elapsed_ms": 180,
+              "error": false,
+              "strict_pass": true,
+              "candidate": false,
+              "native_candidate": false,
+              "verified": false,
+              "verification_error": false,
+              "pass": true
+            },
+            {
+              "id": "negative-similar",
+              "expected": false,
+              "detected": false,
+              "confidence": 0,
+              "elapsed_ms": 119,
+              "error": false,
+              "strict_pass": true,
+              "candidate": false,
+              "native_candidate": false,
+              "verified": false,
+              "verification_error": false,
+              "pass": true
+            },
+            {
+              "id": "negative-name-only",
+              "expected": false,
+              "detected": false,
+              "confidence": 0,
+              "elapsed_ms": 114,
+              "error": false,
+              "strict_pass": true,
+              "candidate": false,
+              "native_candidate": false,
+              "verified": false,
+              "verification_error": false,
+              "pass": true
+            },
+            {
+              "id": "negative-other-name",
+              "expected": false,
+              "detected": false,
+              "confidence": 0,
+              "elapsed_ms": 161,
+              "error": false,
+              "strict_pass": true,
+              "candidate": false,
+              "native_candidate": false,
+              "verified": false,
+              "verification_error": false,
+              "pass": true
+            }
+          ],
+          "recognizer": "MS-1033-80-DESK",
+          "strict_result": "FAIL"
+        }
+      }
+    }
+  ]
+}

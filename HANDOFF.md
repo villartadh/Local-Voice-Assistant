@@ -73,3 +73,15 @@ Release work order (avoid repetitive small feature branches):
 3. Use the existing live-model, speech and pipeline workflows against the candidate revision; add synthetic-only wake performance evidence and capture cancellation/visibility cases. Record results under the exact candidate, not a different SHA.
 4. Complete every feasible automated installation, model, hotkey, recovery, knowledge, privacy, and UI gate. Remaining physical Windows 11 microphone, audio output, multi-monitor/DPI and real hardware resource measurements must be recorded as blocked until actual evidence exists. Android remains deferred behind Windows-first acceptance.
 5. Do not add unrelated features or keep rebuilding unchanged candidates once all feasible engineering acceptance is green; report the actual remaining blockers.
+
+## v0.8.0 exact integrated candidate — ENGINEERING PASS (2026-12-01)
+PR #51 corrected head b2fcccd passed engineering 46593763224 and wake detector 46593763185; merged at 8232b0d9988739df1c434a6a94f4f8980c187e69. All five exact-revision workflows (10 jobs) then passed:
+- Engineering / native installer: 46597471235; Windows job 142470091665; 11 smoke checks plus both synthetic global-hotkey profiles PASS.
+- Local Ollama and knowledge: 46598132576.
+- Local Chatterbox (Windows) and Kokoro (Linux): 46598177532.
+- Synthetic STT → real LLM → real TTS: 46598092724.
+- Two-stage wake detector: 46598226461 (3/3 positive and 4/4 negative fixtures; stricter single-stage threshold failed the fast phrase).
+- Independently downloaded and hashed all eight artifact ZIPs; every digest matches GitHub metadata, all report revisions/run IDs/results agree, and the extracted EXE matches the smoke evidence. Full sanitized reports and digests: docs/engineering-results-v0.8.0.json.
+- Installer artifact 15462798705: https://github.com/villartadh/Local-Voice-Assistant/actions/runs/46597471235/artifacts/15462798705
+- ZIP SHA-256 94811469fc52abd357f05f041f181b056c63ebb26e7df60e404469f0dd23fab0; EXE SHA-256 c188f9f3ccf11d88cbad35018f822b1e0cea437eb98f3571ceab0b4b7f4af042 (4,867,580 bytes). Expiration 2027-03-01.
+- Preserve this exact candidate; documentation-only changes do not create a new candidate. No stable release/tag. Real microphone, speakers, DPI/monitor, end-to-end installed UI with actual services and target-machine resource/accuracy acceptance remain unverified. No new source change until an actual defect or authorized milestone requires it.
