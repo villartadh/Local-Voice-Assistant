@@ -92,4 +92,4 @@ With a Whisper model configured, explicitly choose **Wake session (5 min · beta
 
 ### Optional Windows portable Ollama
 
-In Settings → Setup, use the portable runtime controls to install the pinned Ollama runtime, start it on loopback port 11435, then save the selected endpoint and download supported models. Installation requires explicit consent and Internet access; normal inference stays local. The runtime uses app-local storage and does not change PATH, require elevation, or configure automatic startup. Stop controls only the process launched by Jarvis. Chatterbox still requires its own running service.
+In Settings → Models, use the portable runtime controls to install the pinned Ollama runtime, start it on loopback port 11435, then save the selected endpoint and download supported models. Installation requires explicit consent and Internet access; normal inference stays local. The runtime uses app-local storage and does not change PATH, require elevation, or configure automatic startup. Stop controls only the process launched by Jarvis. Chatterbox still requires its own running service.

@@ -6,6 +6,8 @@ No request accepts arbitrary paths or external URLs.
 import io
 import os
 import threading
+import wave
+import torch
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
@@ -18,6 +20,9 @@ VOICES = Path(os.getenv("VOICE_DIRECTORY", "voices")).resolve()
 DEVICE = os.getenv("CHATTERBOX_DEVICE", "cpu")
 VARIANT = os.getenv("CHATTERBOX_VARIANT", "nano").lower()
 MODEL_DIRECTORY = os.getenv("CHATTERBOX_MODEL_DIRECTORY")
+ALLOW_BUILTIN = os.getenv("CHATTERBOX_ALLOW_BUILTIN_VOICE") == "1"
+if DEVICE == "cpu":
+    torch.set_num_threads(min(4, os.cpu_count() or 1))
 lock = threading.Lock()
 model = None
 
@@ -62,14 +67,23 @@ def speak(request: Speech):
     if not request.voice or not all(c.isalnum() or c in "-_" for c in request.voice):
         raise HTTPException(400, "Invalid voice identifier")
     ref = (VOICES / (request.voice + ".wav")).resolve()
-    if ref.parent != VOICES or not ref.is_file():
+    builtin = ALLOW_BUILTIN and VARIANT == "original" and request.voice == "default" and not ref.exists()
+    if ref.parent != VOICES or (not builtin and not ref.is_file()):
         raise HTTPException(400, "Voice reference is not installed")
     with lock:
         try:
             current = get_model()
-            wave = current.generate(request.input, audio_prompt_path=str(ref))
+            with torch.inference_mode():
+                samples = current.generate(request.input, audio_prompt_path=str(ref) if not builtin else None).detach().cpu().flatten()
+            if not bool(torch.isfinite(samples).all()):
+                raise ValueError("Nonfinite audio")
+            pcm = (samples.clamp(-1, 1) * 32767).to(torch.int16).numpy().astype("<i2").tobytes()
             output = io.BytesIO()
-            torchaudio.save(output, wave.cpu(), current.sr, format="wav")
+            with wave.open(output, "wb") as wav:
+                wav.setnchannels(1)
+                wav.setsampwidth(2)
+                wav.setframerate(current.sr)
+                wav.writeframes(pcm)
             return Response(output.getvalue(), media_type="audio/wav")
         except Exception:
             raise HTTPException(503, "Local speech generation failed. Check model installation and CPU/GPU support.")
