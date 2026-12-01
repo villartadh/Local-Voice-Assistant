@@ -14,7 +14,10 @@ try {
     if ((Get-Item $model).Length -lt 100MB -or (Get-Item $model).Length -gt 160MB -or (Get-FileHash $model).Hash.ToLowerInvariant() -ne $report.model_sha256) {
         throw 'Pinned model checksum or size mismatch.'
     }
-    $wav = Join-Path $dir 'speech.wav'
+    $cases = if ($Pipeline) { @('pipeline') } else { @('normal', 'wake') }
+    $report.cases = @()
+    foreach ($case in $cases) {
+    $wav = Join-Path $dir ('speech-' + $case + '.wav')
     $voice = New-Object -ComObject SAPI.SpVoice
     $stream = New-Object -ComObject SAPI.SpFileStream
     $format = New-Object -ComObject SAPI.SpAudioFormat
@@ -22,7 +25,7 @@ try {
     $stream.Format = $format
     $stream.Open($wav, 3, $false)
     $voice.AudioOutputStream = $stream
-    $phrase = if ($Pipeline) { 'What is six times seven? Answer with only the number.' } else { 'This is a voice assistant test. The voice assistant is ready.' }
+    $phrase = if ($case -eq 'pipeline') { 'What is six times seven? Answer with only the number.' } elseif ($case -eq 'wake') { 'Hey Jarvis, what time is it?' } else { 'This is a voice assistant test. The voice assistant is ready.' }
     $voice.Speak($phrase) | Out-Null
     $stream.Close()
     $stream = $null
@@ -46,10 +49,12 @@ try {
     $env:VOICE_UAT_PCM = Join-Path $dir 'speech.pcm'
     [IO.File]::WriteAllBytes($env:VOICE_UAT_PCM, $pcm)
     $env:VOICE_UAT_WHISPER_MODEL = $model
-    $test = if ($Pipeline) { "live_voice_pipeline" } else { "live_whisper_synthetic_speech" }
+    $test = if ($case -eq 'pipeline') { 'live_voice_pipeline' } elseif ($case -eq 'wake') { 'live_whisper_wake_phrase' } else { 'live_whisper_synthetic_speech' }
     $report.test = $test
     cargo test --locked --manifest-path src-tauri/Cargo.toml $test -- --ignored --nocapture
     if ($LASTEXITCODE -ne 0) { throw 'Live native Whisper test failed' }
+    $report.cases += @{ name = $case; result = 'PASS' }
+    }
     $report.result = 'PASS'
 } finally {
     if ($stream) { $stream.Close() }
