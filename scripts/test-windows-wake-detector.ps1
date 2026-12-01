@@ -81,22 +81,23 @@ try {
         $candidate = (-not $caseError -and $best -ge $report.candidate_threshold)
         $verified = $false
         $verificationError = $false
-        if ($candidate) {
-            $env:VOICE_UAT_WAKE_WAV = $path
-            $savedPolicy = $ErrorActionPreference
-            $ErrorActionPreference = "Continue"
-            $output = & cargo test --locked --manifest-path src-tauri/Cargo.toml live_whisper_verify_wake_only -- --ignored --nocapture 2>&1
-            $exitCode = $LASTEXITCODE
-            $ErrorActionPreference = $savedPolicy
-            $markers = @($output | ForEach-Object { $_.ToString() } | Where-Object { $_ -match '^WAKE_VERIFY_(YES|NO)$' })
-            if ($exitCode -ne 0 -or $markers.Count -ne 1) { $verificationError = $true }
-            else { $verified = ($markers[0] -eq 'WAKE_VERIFY_YES') }
-        }
+        $nativeCandidate = $false
+        $env:VOICE_UAT_WAKE_WAV = $path
+        $savedPolicy = $ErrorActionPreference
+        $ErrorActionPreference = "Continue"
+        $output = & cargo test --locked --manifest-path src-tauri/Cargo.toml live_whisper_verify_wake_only -- --ignored --nocapture 2>&1
+        $exitCode = $LASTEXITCODE
+        $ErrorActionPreference = $savedPolicy
+        $markers = @($output | ForEach-Object { $_.ToString() } | Where-Object { $_ -match '^WAKE_VERIFY_(YES|NO)$' })
+        $nativeMarkers = @($output | ForEach-Object { $_.ToString() } | Where-Object { $_ -match '^NATIVE_WAKE_(YES|NO)$' })
+        if ($nativeMarkers.Count -eq 1) { $nativeCandidate = ($nativeMarkers[0] -eq 'NATIVE_WAKE_YES') }
+        if ($exitCode -ne 0 -or $markers.Count -ne 1 -or $nativeMarkers.Count -ne 1 -or $nativeCandidate -ne $candidate) { $verificationError = $true }
+        else { $verified = ($markers[0] -eq 'WAKE_VERIFY_YES') }
         $report.cases += [ordered]@{
             id = $case.id; expected = $case.expected; detected = $detected
             confidence = [Math]::Round($best, 4); elapsed_ms = $timer.ElapsedMilliseconds
             error = $caseError; strict_pass = (-not $caseError -and $detected -eq $case.expected)
-            candidate = $candidate; verified = $verified; verification_error = $verificationError
+            candidate = $candidate; native_candidate = $nativeCandidate; verified = $verified; verification_error = $verificationError
             pass = (-not $caseError -and -not $verificationError -and $verified -eq $case.expected)
         }
     }
