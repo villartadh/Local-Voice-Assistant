@@ -83,3 +83,5 @@ Whisper now reuses at most one CPU model context for closely spaced voice turns,
 ### Experimental dedicated wake detector gate
 
 The separate Windows wake detector workflow evaluates the installed offline System.Speech recognition engine on synthetic wake and non-wake recordings only. It does not open a microphone, activate Jarvis, or change the production runtime. A missing recognizer or misclassification fails the experiment. The built-in grammar is a candidate, not a validated always-on detector; real-device false activation, accent, and CPU testing remain required. No third-party pretrained wake model is downloaded or bundled.
+
+In explicitly armed wake mode, saying only "Hey Jarvis" opens exactly one additional eight-second command window. Wait for the visible command prompt before speaking; no command is sent for the wake phrase alone. Stop/Dismiss cancels both stages. Continuous background microphone activation remains disabled.

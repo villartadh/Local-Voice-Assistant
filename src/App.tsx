@@ -6,7 +6,7 @@ import {OrderedAudio} from './player';
 import {decodeKnowledgeText,MAX_KNOWLEDGE_BYTES} from './knowledge-import';
 import {decodeDocx,MAX_DOCX_BYTES} from './docx-import';
 const MAX_PDF_BYTES=5_000_000;
-const labels={idle:'Ready to listen',starting:'Opening microphone…',listening:'Listening…','wake-listening':'Listening for Hey Jarvis (up to 8s)…','wake-extended':'Listening for Hey Jarvis (up to 30s)…',processing:'Transcribing…',thinking:'Thinking…',speaking:'Speaking…',error:'Needs attention'};
+const labels={idle:'Ready to listen',starting:'Opening microphone…',listening:'Listening…','wake-listening':'Listening for Hey Jarvis (up to 8s)…','wake-extended':'Listening for Hey Jarvis (up to 30s)…','wake-followup':'Wake phrase recognized — say your command…',processing:'Transcribing…',thinking:'Thinking…',speaking:'Speaking…',error:'Needs attention'};
 const tools=[
  ['current_time','Current time','Get today’s date and time.'],
  ['search_knowledge','Knowledge search','Search the documents you added on this device.'],
