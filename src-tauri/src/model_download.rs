@@ -72,13 +72,22 @@ async fn windows_download(window: &tauri::WebviewWindow, id: &str) -> Result<Val
             c.args(["-NoProfile","-NonInteractive","-File"]).arg(script).arg("-DownloadWhisperOnly");
             (c, json!({"message":"Whisper downloaded and checksum verified.","path":local.join("LocalVoiceAssistant/models/ggml-base.bin")}))
         }
-        "chatterbox" => {
+        "chatterbox" | "chatterbox-nano" | "chatterbox-turbo" => {
             let python = local.join("Programs/Python/Python311/python.exe");
             if !python.is_file() { return Err("Install Python 3.11 and huggingface_hub first (see server setup guide).".into()); }
-            let dir = local.join("LocalVoiceAssistant/models/chatterbox");
+            let (repo, revision, t3, label) = match id {
+                "chatterbox-nano" => ("ResembleAI/chatterbox-nano", "71ccd1d0081b430592cea481f4307e764e07bc64", "t3_nano_v1.safetensors", "Nano"),
+                "chatterbox-turbo" => ("ResembleAI/chatterbox-turbo", "749d1c1a46eb10492095d68fbcf55691ccf137cd", "t3_turbo_v1.safetensors", "Turbo"),
+                _ => ("ResembleAI/chatterbox", "5bb1f6ee58e50c3b8d408bc82a6d3740c2db6e18", "t3_cfg.safetensors", "Original"),
+            };
+            let dir = local.join("LocalVoiceAssistant/models").join(id);
             let mut c = Command::new(python);
-            c.args(["-I","-c","import sys; from huggingface_hub import snapshot_download; snapshot_download(repo_id='ResembleAI/chatterbox', revision='5bb1f6ee58e50c3b8d408bc82a6d3740c2db6e18', local_dir=sys.argv[1], allow_patterns=['ve.safetensors','t3_cfg.safetensors','s3gen.safetensors','tokenizer.json','conds.pt'])"]).arg(&dir);
-            (c, json!({"message":"Chatterbox original weights downloaded. Configure and start the speech adapter separately.","path":dir}))
+            // No user-supplied repositories, Python source or credentials.
+            c.env_remove("HF_TOKEN").env_remove("HUGGING_FACE_HUB_TOKEN")
+                .env_remove("HF_ENDPOINT").env("HF_HUB_DISABLE_IMPLICIT_TOKEN","1")
+                .env("HF_HUB_DISABLE_TELEMETRY","1").env("HF_HUB_DISABLE_XET","1");
+            c.args(["-I","-c","import sys; from pathlib import Path; from huggingface_hub import snapshot_download; files=['ve.safetensors',sys.argv[4],'conds.pt']+(['s3gen.safetensors','tokenizer.json'] if sys.argv[4]=='t3_cfg.safetensors' else ['s3gen_meanflow.safetensors','added_tokens.json','merges.txt','special_tokens_map.json','tokenizer_config.json','vocab.json']); snapshot_download(repo_id=sys.argv[2],revision=sys.argv[3],local_dir=sys.argv[1],allow_patterns=files,token=False); assert all((Path(sys.argv[1])/f).is_file() and (Path(sys.argv[1])/f).stat().st_size>0 for f in files)"]).arg(&dir).args([repo,revision,t3]);
+            (c, json!({"message":format!("Chatterbox {label} weights downloaded. Configure and start the speech adapter separately."),"path":dir}))
         }
         "kokoro" => {
             let root = std::env::var_os("ProgramFiles").ok_or("Program Files unavailable.")?;

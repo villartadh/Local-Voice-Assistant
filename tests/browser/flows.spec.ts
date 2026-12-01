@@ -313,7 +313,7 @@ test('models catalog and preview failure are explicit; navigation resets scroll'
  await page.goto('/?settings=1&setup=1&demoModels=1');
  await page.getByRole('button',{name:'Download models',exact:true}).click();
  await expect(page.getByRole('heading',{name:'Models',exact:true})).toBeVisible();
- await expect(page.getByRole('button',{name:'Download',exact:true})).toHaveCount(7);
+ await expect(page.getByRole('button',{name:'Download',exact:true})).toHaveCount(9);
  await page.getByRole('button',{name:'Refresh installed models'}).click();
  await expect(page.getByText('Installed tag detected')).toHaveCount(3);
  page.once('dialog',d=>d.accept());
@@ -326,4 +326,18 @@ test('models catalog and preview failure are explicit; navigation resets scroll'
  expect(await notice.evaluate(e=>e.scrollHeight<=e.clientHeight+1)).toBe(true);
  await page.getByRole('button',{name:'Models',exact:true}).click();
  expect(await page.locator('.settings-content').evaluate(e=>e.scrollTop)).toBe(0);
+});
+
+for(const [width,height] of [[800,720],[620,500],[1000,850]]) test('models layout evidence '+width+'x'+height,async({page},testInfo)=>{
+ await page.setViewportSize({width,height});await page.goto('/?settings=1&demoModels=1');
+ await page.getByRole('button',{name:'Models',exact:true}).click();
+ await expect(page.getByRole('heading',{name:'Models',exact:true})).toBeVisible();
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+ await page.screenshot({path:testInfo.outputPath('models.png')});
+ await page.getByRole('heading',{name:/Chatterbox Nano/}).scrollIntoViewIfNeeded();
+ await page.screenshot({path:testInfo.outputPath('voice-models.png')});
+ await page.getByRole('button',{name:'Diagnostics',exact:true}).click();
+ await page.getByRole('button',{name:'Check services'}).click();
+ await expect(page.getByRole('status')).toContainText('Checked saved settings');
+ await page.screenshot({path:testInfo.outputPath('diagnostics.png')});
 });

@@ -130,6 +130,8 @@ function Settings(){
   ['qwen-large','Qwen3 4B','Higher-capacity chat','Ollama · running local service required'],
   ['embedding','Nomic Embed Text','Knowledge search','Ollama · running local service required'],
   ['vision','LLaVA','Optional screen analysis','Ollama · several GB'],
+  ['chatterbox-nano','Chatterbox Nano','Lightweight CPU voice · ~2 GB','Python 3.11 + huggingface_hub required'],
+  ['chatterbox-turbo','Chatterbox Turbo','Faster voice · ~3.2 GB','Python 3.11 + huggingface_hub required'],
   ['chatterbox','Chatterbox Original','Voice output weights · Windows','Python 3.11 + huggingface_hub required'],
   ['kokoro','Kokoro CPU','Voice output container · Windows','Docker Desktop required'],
  ];
@@ -174,7 +176,7 @@ function Settings(){
  {!native&&<p className="description">UI preview — downloads are not performed.</p>}
  <button disabled={busy||!loaded} onClick={scan}>Refresh installed models</button>
  {inventory&&<p className="description">Ollama: {inventory.health.ollama_reachable?'reachable':'not confirmed'} · Whisper: {inventory.managed_whisper_path?'file found (not verified)':'not found'}</p>}</div>
- {catalog.map(([id,title,description,requirement])=><div className="section-box model-card" key={id}><div className="model-heading"><div><h2>{title}</h2><p>{description}</p><small>{requirement}</small></div><button className="primary" disabled={busy||!loaded} onClick={()=>void download(id,title)}>{downloading===id?'Downloading…':downloaded[id]?'Download again':'Download'}</button></div>
+ {catalog.map(([id,title,description,requirement],index)=><div className="section-box model-card" key={id}>{[0,1,5].includes(index)&&<div className="eyebrow model-group">{index===0?'Speech recognition':index===1?'Local intelligence':'Voice output'}</div>}<div className="model-heading"><div><h2>{title} {(id==='qwen-small'||id==='chatterbox-nano')&&<span className="model-recommended">Recommended</span>}</h2><p>{description}</p><small>{requirement}</small></div><button className="primary" disabled={busy||!loaded} onClick={()=>void download(id,title)}>{downloading===id?'Downloading…':downloaded[id]?'Download again':'Download'}</button></div>
  {downloading===id&&<div role="status"><progress aria-label={title+' download progress'} max={progress.total||undefined} value={progress.total?progress.completed:undefined}/><small>{progress.total?Math.round(progress.completed/progress.total*100)+'% of current layer':'Downloading or verifying…'}</small></div>}
  {downloaded[id]&&<p className="pass">{downloaded[id]}</p>}
  {inventory&&({ 'qwen-small':'qwen3:1.7b','qwen-large':'qwen3:4b',embedding:'nomic-embed-text:latest',vision:'llava:latest'} as Record<string,string>)[id]&&inventory.health.available_models.includes(({ 'qwen-small':'qwen3:1.7b','qwen-large':'qwen3:4b',embedding:'nomic-embed-text:latest',vision:'llava:latest'} as Record<string,string>)[id])&&<p className="pass">Installed tag detected</p>}

@@ -32,7 +32,10 @@ class Speech(BaseModel):
 def get_model():
     global model
     if model is None:
-        if MODEL_DIRECTORY:
+        if MODEL_DIRECTORY and VARIANT in ("nano", "turbo"):
+            from chatterbox.tts_turbo import ChatterboxTurboTTS
+            model = ChatterboxTurboTTS.from_local(MODEL_DIRECTORY, DEVICE, nano=VARIANT == "nano")
+        elif MODEL_DIRECTORY:
             from chatterbox.tts import ChatterboxTTS
             model = ChatterboxTTS.from_local(MODEL_DIRECTORY, DEVICE)
         elif VARIANT == "nano":

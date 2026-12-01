@@ -29,3 +29,6 @@
 .model-heading p{margin:4px 0;color:var(--muted)}
 .model-card progress{width:100%;accent-color:var(--accent)}
 @media(max-width:650px){.model-heading{align-items:stretch;flex-direction:column}.model-heading button{width:100%}}
+
+.model-group{border-bottom:1px solid var(--line);padding-bottom:8px;color:var(--muted)}
+.model-recommended{display:inline-block;margin-left:6px;font-size:10px;font-weight:600;color:#8ce0bb;background:#193a37;border-radius:5px;padding:3px 6px;vertical-align:middle}
