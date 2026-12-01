@@ -96,3 +96,16 @@ test('optional provider readiness requires exact model evidence from its own cat
  assert.equal(ready.checks.find(x=>x.name==='Embedding model').status,'disabled');
  assert.equal(ready.checks.find(x=>x.name==='Vision model').status,'disabled');
 });
+
+
+test('lightweight preset changes only the five explicit draft settings',async()=>{
+ const {lightweightPreset}=await import('../src/contracts.ts');
+ const original={...defaultConfig,whisper_model:'custom.bin',microphone_name:'USB',hotkey_profile:'ctrl-alt-f9-f10',language:'tl',ollama_url:'http://127.0.0.1:11435',inference_provider:'openai-local',inference_model:'custom',embedding_model:'custom-embedding',tts_enabled:false,tools:{...defaultConfig.tools,read_clipboard:false},allow_browser:false};
+ const snapshot=structuredClone(original);
+ const result=lightweightPreset(original);
+ assert.deepEqual(result,{...snapshot,inference_provider:'ollama',chat_model:'qwen3:1.7b',tts_provider:'kokoro',tts_url:'http://127.0.0.1:8880',voice:'af_heart'});
+ assert.deepEqual(original,snapshot);
+ assert.equal(defaultConfig.tts_provider,'chatterbox');
+ assert.equal(setupReadiness(result,null).textReady,false);
+ assert.equal(setupReadiness(result,null).voiceOutputConfirmed,false);
+});
