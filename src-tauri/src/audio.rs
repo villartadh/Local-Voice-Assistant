@@ -253,14 +253,75 @@ fn resample(x: &[f32], from: usize, to: usize) -> Vec<f32> {
         })
         .collect()
 }
-pub fn transcribe(audio: Vec<f32>, model: &str, lang: &str) -> Result<String> {
-    if model.is_empty() || !std::path::Path::new(model).is_file() {
-        bail!("Select a downloaded Whisper GGML model in Settings");
+const WHISPER_IDLE: Duration = Duration::from_secs(60);
+
+#[derive(PartialEq, Eq)]
+struct ModelIdentity {
+    path: std::path::PathBuf,
+    length: u64,
+    modified: std::time::SystemTime,
+}
+impl ModelIdentity {
+    fn read(model: &str) -> Result<Self> {
+        if model.is_empty() { bail!("Select a downloaded Whisper GGML model in Settings"); }
+        let path = std::fs::canonicalize(model).context("Whisper model is unavailable")?;
+        let info = std::fs::metadata(&path)?;
+        if !info.is_file() { bail!("Select a downloaded Whisper GGML model in Settings"); }
+        Ok(Self { path, length: info.len(), modified: info.modified()? })
     }
-    let mut context = WhisperContextParameters::default();
-    context.use_gpu(false);
-    let ctx =
-        WhisperContext::new_with_params(model, context).context("Could not load Whisper model")?;
+}
+struct CachedWhisper {
+    identity: ModelIdentity,
+    context: WhisperContext,
+    last_used: Instant,
+}
+#[derive(Default)]
+pub struct WhisperCache {
+    entry: Option<CachedWhisper>,
+    #[cfg(test)]
+    loads: usize,
+}
+impl WhisperCache {
+    pub fn evict_idle(&mut self) {
+        if self.entry.as_ref().is_some_and(|entry| entry.last_used.elapsed() >= WHISPER_IDLE) {
+            self.entry = None;
+        }
+    }
+    pub fn transcribe(&mut self, audio: Vec<f32>, model: &str, lang: &str) -> Result<String> {
+        self.evict_idle();
+        let identity = match ModelIdentity::read(model) {
+            Ok(identity) => identity,
+            Err(error) => { self.entry = None; return Err(error); }
+        };
+        if !self.entry.as_ref().is_some_and(|entry| entry.identity == identity) {
+            self.entry = None;
+            let mut params = WhisperContextParameters::default();
+            params.use_gpu(false);
+            let context = WhisperContext::new_with_params(model, params).context("Could not load Whisper model")?;
+            self.entry = Some(CachedWhisper { identity, context, last_used: Instant::now() });
+            #[cfg(test)]
+            { self.loads += 1; }
+        }
+        let entry = self.entry.as_mut().expect("model context loaded");
+        // A fresh inference state for every turn: no prior transcript or audio is reused.
+        let result = transcribe_context(audio, &entry.context, lang);
+        entry.last_used = Instant::now();
+        if result.is_err() { self.entry = None; }
+        result
+    }
+}
+pub fn schedule_whisper_eviction(cache: Arc<Mutex<WhisperCache>>) {
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(WHISPER_IDLE).await;
+        // Never block the runtime or evict an in-use context.
+        if let Ok(mut cache) = cache.try_lock() { cache.evict_idle(); }
+    });
+}
+#[cfg(test)]
+pub fn transcribe(audio: Vec<f32>, model: &str, lang: &str) -> Result<String> {
+    WhisperCache::default().transcribe(audio, model, lang)
+}
+fn transcribe_context(audio: Vec<f32>, ctx: &WhisperContext, lang: &str) -> Result<String> {
     let mut state = ctx.create_state()?;
     let mut params = FullParams::new(SamplingStrategy::Greedy { best_of: 1 });
     params.set_n_threads(
@@ -382,7 +443,23 @@ mod tests {
             .collect();
         let pcm = finish_audio(&pcm, 16000).expect("valid synthetic speech");
         let started = std::time::Instant::now();
-        let result = transcribe(pcm, &model, "en").expect("native Whisper inference");
+        let mut cache = WhisperCache::default();
+        let result = cache.transcribe(pcm.clone(), &model, "en").expect("native Whisper inference");
+        let cold_ms = started.elapsed().as_millis();
+        assert_eq!(cache.loads, 1);
+        let warm_started = Instant::now();
+        let repeat = cache.transcribe(pcm.clone(), &model, "en").expect("warm Whisper inference");
+        let warm_ms = warm_started.elapsed().as_millis();
+        assert_eq!(result, repeat, "fresh inference states must produce the same synthetic transcript");
+        assert_eq!(cache.loads, 1, "same model should not reload");
+        cache.entry.as_mut().unwrap().last_used = Instant::now() - WHISPER_IDLE;
+        cache.evict_idle();
+        assert!(cache.entry.is_none());
+        assert_eq!(cache.transcribe(pcm.clone(), &model, "en").unwrap(), result);
+        assert_eq!(cache.loads, 2, "expired model must reload");
+        assert!(cache.transcribe(pcm, "", "en").is_err());
+        assert!(cache.entry.is_none(), "invalid model must discard the old context");
+        println!("WHISPER_CACHE_PASS cold_ms={cold_ms} warm_ms={warm_ms}");
         let normalized = result.to_ascii_lowercase();
         assert!(normalized.contains("voice") && normalized.contains("assistant"),
             "synthetic speech did not contain expected keywords: {result}");
