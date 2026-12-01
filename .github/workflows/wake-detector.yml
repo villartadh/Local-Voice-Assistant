@@ -1,0 +1,25 @@
+name: Experimental Windows wake detector
+on:
+  pull_request:
+    paths:
+      - 'scripts/test-windows-wake-detector.ps1'
+      - '.github/workflows/wake-detector.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  offline-keyword-probe:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Evaluate installed offline recognition grammar
+        shell: powershell
+        run: ./scripts/test-windows-wake-detector.ps1
+      - name: Upload synthetic-only evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-wake-detector-evidence
+          path: evidence/windows-wake-detector.json
+          if-no-files-found: error

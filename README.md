@@ -79,3 +79,7 @@ On the native assistant, tap **Hey Jarvis Â· listen once (up to 8s)** and say â€
 **Hands-free wait (30s)** is an optional longer one-shot session. It closes after the first sustained sound candidate, or at 30 seconds. Only up to eight seconds around the candidate are transcribed; silence without sustained activity is discarded without Whisper inference. A visible red orb and Stop/Dismiss remain available. Background always-on detection is not enabled.
 
 Whisper now reuses at most one CPU model context for closely spaced voice turns, with fresh inference state for every recording. The context is released after 60 seconds of inactivity; changed model identity (path, file length or modified time) triggers a reload. No automatic model loading at startup and no retained transcript or audio in the cache.
+
+### Experimental dedicated wake detector gate
+
+The separate Windows wake detector workflow evaluates the installed offline System.Speech recognition engine on synthetic wake and non-wake recordings only. It does not open a microphone, activate Jarvis, or change the production runtime. A missing recognizer or misclassification fails the experiment. The built-in grammar is a candidate, not a validated always-on detector; real-device false activation, accent, and CPU testing remain required. No third-party pretrained wake model is downloaded or bundled.
