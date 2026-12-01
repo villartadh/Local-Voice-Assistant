@@ -5,6 +5,7 @@ mod diagnostic_counts;
 mod runtime;
 mod model_download;
 mod hf_download;
+mod managed_runtime;
 #[cfg(any(windows, test))]
 mod wake_detector;
 fn main() {

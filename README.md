@@ -89,3 +89,7 @@ In explicitly armed wake mode, saying only "Hey Jarvis" opens exactly one additi
 ### Experimental five-minute Windows wake session
 
 With a Whisper model configured, explicitly choose **Wake session (5 min · beta)** in the visible assistant window. Say “Hey Jarvis” alone, then wait for the command prompt. Silence and rejected speech candidates rearm within the original five-minute wait. The local Windows offline English recognizer filters candidates before independent Whisper confirmation. A verified phrase opens one eight-second command window, then the session ends. Stop or Dismiss cancels the session; it never starts automatically. Recognition temporarily pauses microphone capture while checking a candidate. Physical microphone accuracy and resource consumption still require real-device acceptance.
+
+### Optional Windows portable Ollama
+
+In Settings → Setup, use the portable runtime controls to install the pinned Ollama runtime, start it on loopback port 11435, then save the selected endpoint and download supported models. Installation requires explicit consent and Internet access; normal inference stays local. The runtime uses app-local storage and does not change PATH, require elevation, or configure automatic startup. Stop controls only the process launched by Jarvis. Chatterbox still requires its own running service.

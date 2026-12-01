@@ -104,6 +104,7 @@ function Settings(){
  const [progress,setProgress]=useState({completed:0,total:0});
  const [downloaded,setDownloaded]=useState<Record<string,string>>({});
  const [stopping,setStopping]=useState(false);
+ const [runtimeStatus,setRuntimeStatus]=useState<{supported:boolean;installed:boolean;running:boolean;url:string;version?:string}|null>(null);
  useEffect(()=>{content.current?.scrollTo(0,0)},[tab]);
  useEffect(()=>{let dispose=false;let off:(()=>void)|undefined;subscribeDownloads(p=>setProgress(p)).then(f=>{if(dispose)f();else off=f});return()=>{dispose=true;off?.()}},[]);
 
@@ -159,6 +160,15 @@ function Settings(){
   else if(id==='whisper'&&inventory?.managed_whisper_path){set('whisper_model',inventory.managed_whisper_path);setNotice('Whisper path selected in draft settings. Save to apply.');}
  };
  const stopWaiting=async()=>{setStopping(true);try{await command('stop_model_wait')}catch(e){setError(String(e));setStopping(false)}};
+ const runtimeAction=(action:string)=>{
+  if(action==='install'&&!confirm('Download and install the pinned portable Ollama runtime in your local app-data folder? This may require several GB of storage. No administrator access or startup changes.'))return;
+  if(action==='start'&&!confirm('Start Jarvis-managed Ollama on loopback port 11435? Cloud features are disabled. The local endpoint will be selected in draft settings.'))return;
+  void task(async()=>{const status=await command<{supported:boolean;installed:boolean;running:boolean;url:string;version?:string}>('managed_ollama',{action});setRuntimeStatus(status);
+   if(!status.supported){setNotice('Portable Ollama is Windows-only.');return;}
+   if(action==='start'&&status.running){set('ollama_url',status.url);setNotice('Portable Ollama is ready. The local endpoint is selected in draft settings; save to apply.');}
+   else setNotice(action==='install'?'Portable runtime installed. Start it to download chat models.':action==='stop'?'Jarvis-managed runtime stopped.':'Runtime status refreshed.');
+  });
+ };
  const refreshInputs=()=>task(async()=>{setInputs(await command<InputDevices>('list_input_devices'));setNotice(native?'Microphone list refreshed. No recording started.':'Simulated microphone list; no device was accessed.');});
  const save=()=>task(async()=>{await command('set_config',{config});setSavedProfile(config.hotkey_profile);setSavedModel(config.embedding_model);setReport(null);setNotice('Settings saved. Changes apply to your next turn; shortcut changes require quitting and reopening.');});
  const check=()=>task(async()=>{setHealth(null);setHealth(await command<Diagnostics>('diagnostics'));setNotice('Checked saved settings. AI services are not automatically downloaded.');});
@@ -188,6 +198,11 @@ function Settings(){
  <div className="section-box"><h2>Model downloads</h2><p className="description">Download individual models without opening a console. Internet access and enough free storage are required. Ollama must be running; keep cloud features disabled. Speech runtimes must already be installed. Downloads never start automatically.</p>
  {!native&&<p className="description">UI preview — downloads are not performed.</p>}
  <button disabled={busy||!loaded} onClick={scan}>Refresh installed models</button>
+ <div className="section-box"><h2>Portable Ollama runtime (Windows)</h2><p className="description">Optional app-managed installation, separate from existing Ollama. Starts only on request; uses loopback port 11435 and disables cloud features.</p>
+ <button disabled={busy||!loaded} onClick={()=>runtimeAction('status')}>Check runtime</button>
+ {runtimeStatus&&<p className="description">{!runtimeStatus.supported?'Not supported on this platform.':runtimeStatus.running?'Managed process running':runtimeStatus.installed?'Portable runtime installed':'Portable runtime not installed'}</p>}
+ <div className="actions"><button disabled={busy||!loaded||runtimeStatus?.supported===false} onClick={()=>runtimeAction('install')}>Install portable Ollama</button><button disabled={busy||!loaded||!runtimeStatus?.installed||runtimeStatus.running} onClick={()=>runtimeAction('start')}>Start</button><button disabled={busy||!loaded||!runtimeStatus?.running} onClick={()=>runtimeAction('stop')}>Stop</button></div>
+ </div>
  {inventory&&<p className="description">Ollama: {inventory.health.ollama_reachable?'reachable':'not confirmed'} · Whisper: {inventory.managed_whisper_path?'file found (not verified)':'not found'}</p>}</div>
  {catalog.map(([id,title,description,requirement],index)=><div className="section-box model-card" key={id}>{[0,1,5].includes(index)&&<div className="eyebrow model-group">{index===0?'Speech recognition':index===1?'Local intelligence':'Voice output'}</div>}<div className="model-heading"><div><h2>{title} {(id==='qwen-small'||id==='chatterbox-nano')&&<span className="model-recommended">Recommended</span>}</h2><p>{description}</p><small>{requirement}</small></div><button className="primary" disabled={busy||!loaded} onClick={()=>void download(id,title)}>{downloading===id?'Downloading…':downloaded[id]?'Download again':'Download'}</button></div>
  {downloading===id&&<div role="status"><progress aria-label={title+' download progress'} max={progress.total||undefined} value={progress.total?progress.completed:undefined}/><small>{progress.total?Math.round(progress.completed/progress.total*100)+'% of current file or layer':'Downloading or verifying…'}</small>{id!=='kokoro'&&<button disabled={stopping} onClick={()=>void stopWaiting()}>{stopping?'Stopping…':ollamaModels[id]?'Stop waiting':'Cancel download'}</button>}</div>}

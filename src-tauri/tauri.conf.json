@@ -12,5 +12,5 @@
     ],
     "security":{"csp":"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' blob: data:; connect-src ipc: http://ipc.localhost"}
   },
-  "bundle": {"active":true,"targets":"all","resources":{"../scripts/setup-models.ps1":"setup-models.ps1"},"icon":["icons/icon.png","icons/icon.ico","icons/icon.icns"]}
+  "bundle": {"active":true,"targets":"all","resources":{"../scripts/setup-models.ps1":"setup-models.ps1","../scripts/setup-ollama-runtime.ps1":"setup-ollama-runtime.ps1"},"icon":["icons/icon.png","icons/icon.ico","icons/icon.icns"]}
 }

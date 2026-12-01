@@ -3,6 +3,7 @@ on:
   workflow_dispatch:
   pull_request:
     paths:
+      - 'scripts/setup-ollama-runtime.ps1'
       - '.github/workflows/live-model.yml'
       - 'scripts/test-windows-live-ollama.ps1'
       - 'core/tests/live_ollama.rs'

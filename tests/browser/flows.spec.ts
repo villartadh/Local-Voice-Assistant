@@ -352,3 +352,12 @@ test('installed model can be selected and saved directly from Models',async({pag
  await page.getByRole('button',{name:'Config',exact:true}).click();
  await expect(page.getByLabel('Chat model')).toHaveValue('qwen3:1.7b');
 });
+
+test('portable runtime controls clearly reject preview installation',async({page})=>{
+ await page.goto('/?settings=1');
+ await page.getByRole('button',{name:'Models',exact:true}).click();
+ await expect(page.getByRole('heading',{name:'Portable Ollama runtime (Windows)'})).toBeVisible();
+ await expect(page.getByRole('button',{name:'Start',exact:true})).toBeDisabled();
+ await page.getByRole('button',{name:'Check runtime'}).click();
+ await expect(page.getByRole('status')).toContainText('unavailable in UI preview');
+});

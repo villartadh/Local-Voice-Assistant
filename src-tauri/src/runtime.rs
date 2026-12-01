@@ -949,6 +949,7 @@ pub fn run() {
                     "settings" => show_settings(app),
                     "quit" => {
                         app.state::<Engine>().invalidate(app, true);
+                        crate::managed_runtime::stop_owned_runtime();
                         app.exit(0);
                     }
                     _ => {}
@@ -1014,7 +1015,8 @@ pub fn run() {
             scan_local_setup,
             launch_windows_model_setup,
             crate::model_download::download_model,
-            crate::model_download::stop_model_wait
+            crate::model_download::stop_model_wait,
+            crate::managed_runtime::managed_ollama
         ])
         .run(tauri::generate_context!())
         .expect("Voice Assistant failed to start");
