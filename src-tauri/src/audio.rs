@@ -494,10 +494,7 @@ mod tests {
         assert!(bytes.len() % 2 == 0);
         let audio = bytes.chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]]) as f32 / 32768.0).collect();
         let transcript = transcribe(audio, &model, "en").unwrap();
-        let normalized = transcript.trim().trim_end_matches(|c: char| matches!(c, '.' | '!' | '?')).trim();
-        let mut words = normalized.split_whitespace();
-        let accepted = words.next().is_some_and(|w| w.trim_end_matches(',').eq_ignore_ascii_case("hey"))
-            && words.next().is_some_and(|w| w.eq_ignore_ascii_case("jarvis")) && words.next().is_none();
+        let accepted = voice_core::is_wake_phrase(&transcript);
         println!("{}", if accepted { "WAKE_VERIFY_YES" } else { "WAKE_VERIFY_NO" });
     }
     #[test]

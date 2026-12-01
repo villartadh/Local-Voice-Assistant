@@ -17,10 +17,10 @@ use tokio::sync::{mpsc, oneshot, watch, Semaphore};
 use voice_core::{Config, Message, ToolIntent};
 
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
-enum CaptureSource { Global, Manual, Wake, WakeExtended }
+enum CaptureSource { Global, Manual, Wake, WakeExtended, WakeFollowup }
 impl CaptureSource {
     fn wake_seconds(self) -> Option<usize> {
-        match self { Self::Wake => Some(8), Self::WakeExtended => Some(30), _ => None }
+        match self { Self::Wake | Self::WakeFollowup => Some(8), Self::WakeExtended => Some(30), _ => None }
     }
 }
 
@@ -255,6 +255,9 @@ impl Engine {
         let app = app.clone();
         tauri::async_runtime::spawn(async move {
             let work = async {
+                let mut capture = capture;
+                let mut capture_source = source;
+                loop {
                 let audio::Capture { stop, started, result } = capture;
                 // If a driver hangs opening a stream, abandon this turn after ten
                 // seconds. A single worker slot prevents multiplying hung threads.
@@ -262,7 +265,7 @@ impl Engine {
                     Ok(Ok(())) => {
                         let a = engine.0.active.lock().unwrap();
                         if a.id == id && a.capture.as_ref().is_some_and(|c| !c.stopping) {
-                            status(&app, id, match source { CaptureSource::Wake => "wake-listening", CaptureSource::WakeExtended => "wake-extended", _ => "listening" });
+                            status(&app, id, match capture_source { CaptureSource::Wake => "wake-listening", CaptureSource::WakeExtended => "wake-extended", CaptureSource::WakeFollowup => "wake-followup", _ => "listening" });
                         }
                     }
                     Ok(Err(_)) => {} // Worker failed before readiness; read its error below.
@@ -289,7 +292,23 @@ impl Engine {
                     result
                 }).await??;
                 if !engine.is_current(id) { return Ok(()); }
-                let text = if source.wake_seconds().is_some() {
+                if matches!(capture_source, CaptureSource::Wake | CaptureSource::WakeExtended)
+                    && voice_core::is_wake_phrase(&text) {
+                    // The original explicit arming authorizes one bounded follow-up.
+                    // Check and acquire under the same turn lock so Stop cannot rearm.
+                    let mut active = engine.0.active.lock().unwrap();
+                    if active.id != id || active.capture.is_some() ||
+                        !app.get_webview_window("main").is_some_and(|w| w.is_visible().unwrap_or(false)) {
+                        return Ok(());
+                    }
+                    capture_source = CaptureSource::WakeFollowup;
+                    capture = audio::record(cfg.microphone_name.clone(), capture_source.wake_seconds())?;
+                    active.capture = Some(PendingCapture { stop: capture.stop.clone(), source: capture_source, stopping: false });
+                    status(&app, id, "starting");
+                    drop(active);
+                    continue;
+                }
+                let text = if matches!(capture_source, CaptureSource::Wake | CaptureSource::WakeExtended) {
                     match voice_core::wake_command(&text) {
                         Some(command) => command.to_owned(),
                         None => {
@@ -297,8 +316,12 @@ impl Engine {
                             return Ok(());
                         }
                     }
+                } else if capture_source == CaptureSource::WakeFollowup && voice_core::is_wake_phrase(&text) {
+                    send(&app, id, "warning", json!("No command followed the wake phrase. Listening ended."));
+                    return Ok(());
                 } else { text };
-                engine.respond(&app, id, cfg, text).await
+                return engine.respond(&app, id, cfg, text).await;
+                }
             };
             engine.with_cancel(&app, id, rx, work).await;
         });

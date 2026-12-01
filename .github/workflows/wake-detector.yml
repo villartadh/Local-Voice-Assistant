@@ -3,6 +3,8 @@ on:
   pull_request:
     paths:
       - 'scripts/test-windows-wake-detector.ps1'
+      - 'core/src/lib.rs'
+      - 'src-tauri/src/audio.rs'
       - '.github/workflows/wake-detector.yml'
   workflow_dispatch:
 permissions:

@@ -126,3 +126,12 @@ test('extended wake state is cleared on cancellation and ignores stale events',(
  assert.deepEqual(s,emptyTurn(21));
  assert.equal(applyEvent(s,{turn:20,kind:'state',data:'processing'}),s);
 });
+
+test('wake follow-up remains on the same turn and cannot revive a cancelled turn',()=>{
+ let s=applyEvent(emptyTurn(40),{turn:40,kind:'state',data:'wake-followup'});
+ assert.equal(s.phase,'wake-followup');
+ assert.equal(s.user,'');
+ s=applyEvent(s,{turn:41,kind:'reset',data:null});
+ assert.equal(applyEvent(s,{turn:40,kind:'state',data:'wake-followup'}),s);
+ assert.equal(s.phase,'idle');
+});

@@ -803,6 +803,14 @@ mod tests {
     }
 }
 
+/// Strict phrase-only recognition, distinct from a wake-prefixed command.
+pub fn is_wake_phrase(text: &str) -> bool {
+    let normalized = text.trim().trim_end_matches(|c: char| matches!(c, '.' | '!' | '?')).trim();
+    let mut words = normalized.split_whitespace();
+    words.next().is_some_and(|w| w.trim_end_matches(',').eq_ignore_ascii_case("hey"))
+        && words.next().is_some_and(|w| w.eq_ignore_ascii_case("jarvis")) && words.next().is_none()
+}
+
 /// Accept only a leading, standalone English wake phrase followed by a command.
 /// No substring matches, fuzzy recognition, or phrase-only model calls.
 pub fn wake_command(text: &str) -> Option<&str> {
@@ -823,7 +831,17 @@ pub fn wake_command(text: &str) -> Option<&str> {
 
 #[cfg(test)]
 mod wake_tests {
-    use super::wake_command;
+    use super::{wake_command, is_wake_phrase};
+    #[test]
+    fn phrase_only_is_exact_and_separate_from_commands() {
+        for text in ["Hey Jarvis", " Hey, JARVIS! ", "hey  jarvis."] {
+            assert!(is_wake_phrase(text));
+            assert_eq!(wake_command(text), None);
+        }
+        for text in ["", "Hey Jarvis open", "say hey jarvis", "Hey Jarvisian", "Jarvis", "hey jarvis? no"] {
+            assert!(!is_wake_phrase(text), "{text}");
+        }
+    }
     #[test]
     fn accepts_only_leading_standalone_phrase_with_command() {
         assert_eq!(wake_command(" Hey, JARVIS, what time is it? "), Some("what time is it?"));
