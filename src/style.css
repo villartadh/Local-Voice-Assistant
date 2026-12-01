@@ -32,3 +32,15 @@
 
 .model-group{border-bottom:1px solid var(--line);padding-bottom:8px;color:var(--muted)}
 .model-recommended{display:inline-block;margin-left:6px;font-size:10px;font-weight:600;color:#8ce0bb;background:#193a37;border-radius:5px;padding:3px 6px;vertical-align:middle}
+
+.model-actions{display:flex;flex-wrap:wrap;gap:8px}.model-actions button{flex:1;min-width:120px}
+.model-card [role=status]{display:flex;flex-direction:column;gap:8px}
+/* Keep the navigation fully accessible on the minimum supported window. */
+@media(max-height:560px){
+ .sidebar{gap:10px;padding-top:12px;padding-bottom:10px}
+ .sidebar nav{gap:3px}
+ .sidebar nav button{padding:9px 12px}
+ .privacy-card{gap:3px;padding:7px 9px}
+ .privacy-card small{display:none}
+ .privacy-card svg{display:none}
+}

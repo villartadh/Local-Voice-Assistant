@@ -341,3 +341,14 @@ for(const [width,height] of [[800,720],[620,500],[1000,850]]) test('models layou
  await expect(page.getByRole('status')).toContainText('Checked saved settings');
  await page.screenshot({path:testInfo.outputPath('diagnostics.png')});
 });
+
+test('installed model can be selected and saved directly from Models',async({page})=>{
+ await page.goto('/?settings=1&demoModels=1');
+ await page.getByRole('button',{name:'Models',exact:true}).click();
+ await page.getByRole('button',{name:'Refresh installed models'}).click();
+ await page.getByRole('button',{name:'Use Qwen3 1.7B',exact:true}).click();
+ await expect(page.getByRole('status')).toContainText('Selected qwen3:1.7b');
+ await page.getByRole('button',{name:'Save settings',exact:true}).click();
+ await page.getByRole('button',{name:'Config',exact:true}).click();
+ await expect(page.getByLabel('Chat model')).toHaveValue('qwen3:1.7b');
+});

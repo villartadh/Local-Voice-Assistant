@@ -74,6 +74,7 @@ export async function command<T=void>(name:string,args:Record<string,unknown>={}
  value=name==='scan_local_setup'?{health,managed_whisper_path:demo?path:null}:health;
  break;
  }
+ case 'stop_model_wait':throw new Error('No active preview download.');
  case 'download_model':throw new Error('Model downloads are unavailable in UI preview.');
  case 'launch_windows_model_setup':throw new Error('Model downloads are unavailable in UI preview.');
  case 'list_sources':value=[...sources];break;

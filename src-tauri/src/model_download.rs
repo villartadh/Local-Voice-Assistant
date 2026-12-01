@@ -2,8 +2,10 @@ use serde_json::{json, Value};
 use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::{Emitter, Manager};
 static BUSY: AtomicBool = AtomicBool::new(false);
+static STOP_WAITING: AtomicBool = AtomicBool::new(false);
+static OLLAMA_ACTIVE: AtomicBool = AtomicBool::new(false);
 struct Slot;
-impl Drop for Slot { fn drop(&mut self) { BUSY.store(false, Ordering::Release); } }
+impl Drop for Slot { fn drop(&mut self) { OLLAMA_ACTIVE.store(false, Ordering::Release); BUSY.store(false, Ordering::Release); } }
 
 fn ollama_tag(id: &str) -> Option<&'static str> {
     match id {
@@ -15,24 +17,48 @@ fn ollama_tag(id: &str) -> Option<&'static str> {
     }
 }
 #[tauri::command]
+pub fn stop_model_wait(window: tauri::WebviewWindow) -> Result<(), String> {
+    if window.label() != "settings" || !OLLAMA_ACTIVE.load(Ordering::Acquire) {
+        return Err("No active Ollama download to stop waiting for.".into());
+    }
+    STOP_WAITING.store(true, Ordering::Release);
+    Ok(())
+}
+async fn wait_for_stop() {
+    while !STOP_WAITING.load(Ordering::Acquire) {
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    }
+}
+const STOP_MESSAGE: &str = "Stopped waiting. Ollama may continue downloading in the background; refresh installed models later.";
+#[tauri::command]
 pub async fn download_model(window: tauri::WebviewWindow, id: String, config: voice_core::Config) -> Result<Value, String> {
     if window.label() != "settings" { return Err("Downloads are only available from Settings.".into()); }
     config.validate().map_err(|e| e.to_string())?;
     if BUSY.swap(true, Ordering::AcqRel) { return Err("A download is already running.".into()); }
     let _slot = Slot;
     if let Some(tag) = ollama_tag(&id) {
+        STOP_WAITING.store(false, Ordering::Release);
+        OLLAMA_ACTIVE.store(true, Ordering::Release);
         let client = reqwest::Client::builder().no_proxy()
             .redirect(reqwest::redirect::Policy::none())
             .connect_timeout(std::time::Duration::from_secs(5))
             .timeout(std::time::Duration::from_secs(3600))
             .build().map_err(|_| "Could not create local download client.")?;
-        let mut response = client.post(format!("{}/api/pull", config.ollama_url.trim_end_matches('/')))
-            .json(&json!({"model":tag,"stream":true})).send().await
-            .map_err(|_| "Cannot reach Ollama. Start the local service and retry.")?;
+        let mut response = tokio::select! {
+            _ = wait_for_stop() => return Err(STOP_MESSAGE.into()),
+            result = client.post(format!("{}/api/pull", config.ollama_url.trim_end_matches('/')))
+                .json(&json!({"model":tag,"stream":true})).send() => result
+                .map_err(|_| "Cannot reach Ollama. Start the local service and retry.")?,
+        };
         if !response.status().is_success() { return Err("Ollama rejected the download request.".into()); }
         let mut buffer = Vec::new();
         let mut success = false;
-        while let Some(chunk) = response.chunk().await.map_err(|_| "Model download interrupted.")? {
+        loop {
+            let chunk = tokio::select! {
+                _ = wait_for_stop() => return Err(STOP_MESSAGE.into()),
+                result = response.chunk() => result.map_err(|_| "Model download interrupted.")?,
+            };
+            let Some(chunk) = chunk else { break; };
             for byte in chunk {
                 if byte != b'\n' {
                     if buffer.len() >= 16384 { return Err("Unexpected Ollama progress response.".into()); }

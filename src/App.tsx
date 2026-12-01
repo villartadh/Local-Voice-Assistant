@@ -1,7 +1,7 @@
 import {useEffect,useRef,useState,type FormEvent} from 'react';
 import packageInfo from '../package.json';
 import {native,command,subscribe,subscribeDownloads} from './bridge';
-import {lightweightPreset,applyEvent,emptyTurn,defaultConfig,setupReadiness,selectableLocalModels,hotkeyProfiles,microphoneStatus,knowledgeCompatibility,type KnowledgeSearchReport,type InputDevices,type HotkeyStatus,type LocalSetup,type Config,type KnowledgeSource,type Diagnostics,type RuntimeDiagnosticCounts,type VoiceEvent} from './contracts';
+import {lightweightPreset,applyEvent,emptyTurn,defaultConfig,setupReadiness,modelInstalled,selectableLocalModels,hotkeyProfiles,microphoneStatus,knowledgeCompatibility,type KnowledgeSearchReport,type InputDevices,type HotkeyStatus,type LocalSetup,type Config,type KnowledgeSource,type Diagnostics,type RuntimeDiagnosticCounts,type VoiceEvent} from './contracts';
 import {OrderedAudio} from './player';
 import {decodeKnowledgeText,MAX_KNOWLEDGE_BYTES} from './knowledge-import';
 import {decodeDocx,MAX_DOCX_BYTES} from './docx-import';
@@ -103,6 +103,7 @@ function Settings(){
  const [downloading,setDownloading]=useState('');
  const [progress,setProgress]=useState({completed:0,total:0});
  const [downloaded,setDownloaded]=useState<Record<string,string>>({});
+ const [stopping,setStopping]=useState(false);
  useEffect(()=>{content.current?.scrollTo(0,0)},[tab]);
  useEffect(()=>{let dispose=false;let off:(()=>void)|undefined;subscribeDownloads(p=>setProgress(p)).then(f=>{if(dispose)f();else off=f});return()=>{dispose=true;off?.()}},[]);
 
@@ -137,15 +138,27 @@ function Settings(){
  ];
  const download=async(id:string,title:string)=>{
   if(!confirm('Download '+title+'? This uses internet bandwidth and disk space. No conversation, recording or document data is included. If using Ollama, confirm its cloud features are disabled. Services are not installed or started automatically.'))return;
-  setDownloading(id);setProgress({completed:0,total:0});
+  setDownloading(id);setStopping(false);setProgress({completed:0,total:0});
   await task(async()=>{const result=await command<{message:string;path?:string}>('download_model',{id,config});
     setDownloaded(d=>({...d,[id]:result.message}));
+    setInventory(null);
     if(id==='whisper'&&result.path)set('whisper_model',result.path);
     setNotice(result.message+(id==='whisper'?' Path selected in draft; save settings to use it.':''));
   });
-  setDownloading('');
+  setDownloading('');setStopping(false);
   content.current?.scrollTo(0,0);
  };
+ const ollamaModels:Record<string,{tag:string;key:'chat_model'|'embedding_model'|'vision_model'}>={
+  'qwen-small':{tag:'qwen3:1.7b',key:'chat_model'},'qwen-large':{tag:'qwen3:4b',key:'chat_model'},
+  embedding:{tag:'nomic-embed-text',key:'embedding_model'},vision:{tag:'llava',key:'vision_model'}
+ };
+ const installed=(id:string)=>!!inventory&&!!ollamaModels[id]&&modelInstalled(ollamaModels[id].tag,inventory.health.available_models);
+ const useModel=(id:string)=>{
+  const model=ollamaModels[id];
+  if(model){set(model.key,model.tag);setNotice('Selected '+model.tag+' in draft settings. Save to apply.');}
+  else if(id==='whisper'&&inventory?.managed_whisper_path){set('whisper_model',inventory.managed_whisper_path);setNotice('Whisper path selected in draft settings. Save to apply.');}
+ };
+ const stopWaiting=async()=>{setStopping(true);try{await command('stop_model_wait')}catch(e){setError(String(e));setStopping(false)}};
  const refreshInputs=()=>task(async()=>{setInputs(await command<InputDevices>('list_input_devices'));setNotice(native?'Microphone list refreshed. No recording started.':'Simulated microphone list; no device was accessed.');});
  const save=()=>task(async()=>{await command('set_config',{config});setSavedProfile(config.hotkey_profile);setSavedModel(config.embedding_model);setReport(null);setNotice('Settings saved. Changes apply to your next turn; shortcut changes require quitting and reopening.');});
  const check=()=>task(async()=>{setHealth(null);setHealth(await command<Diagnostics>('diagnostics'));setNotice('Checked saved settings. AI services are not automatically downloaded.');});
@@ -156,7 +169,7 @@ function Settings(){
  const search=()=>task(async()=>{setReport(null);setReport(await command<KnowledgeSearchReport>('search_knowledge_preview',{query:query.trim()}));});
  const field=(key:keyof Config,label:string,help:string)=><label className="field" key={key}><span>{label}</span><input disabled={busy||!loaded} value={String(config[key])} onChange={e=>set(key,e.target.value as never)}/><small>{help}</small></label>;
  const readiness=setupReadiness(config,health);
- return <main className="settings-window"><aside className="sidebar"><div className="settings-brand"><div className="sidebar-logo"><Icon name="wave" size={25}/></div><div><strong>Local Assistant</strong><small>SETTINGS · v{packageInfo.version}</small></div></div><nav>{['Setup','Models','Config','Voice & hotkeys','Tools','Knowledge','Diagnostics'].map(t=><button key={t} disabled={busy||!loaded} className={t===tab?'active':''} onClick={()=>{setTab(t);setHealth(null);setInventory(null);setNotice('');setError('')}}>{t}</button>)}</nav><div className="privacy-card"><Icon name="shield" size={22}/><strong>Local by design</strong><small>Models use loopback only. Sensitive tools require approval.</small></div>{!native&&<a href="/">Back to UI preview</a>}</aside>
+ return <main className="settings-window"><aside className="sidebar"><div className="settings-brand"><div className="sidebar-logo"><Icon name="wave" size={25}/></div><div><strong>Local Assistant</strong><small>SETTINGS · v{packageInfo.version}</small></div></div><nav>{['Setup','Models','Config','Voice & hotkeys','Tools','Knowledge','Diagnostics'].map(t=><button key={t} disabled={busy||!loaded} className={t===tab?'active':''} onClick={()=>{setTab(t);setHealth(null);setInventory(null);setNotice('');setError('')}}>{t}</button>)}</nav><div className="privacy-card"><Icon name="shield" size={22}/><strong>Local by design</strong><small>AI runs locally. Model downloads use the internet. Sensitive tools require approval.</small></div>{!native&&<a href="/">Back to UI preview</a>}</aside>
  <section ref={content} className="settings-content"><header className="settings-header"><div><span className="eyebrow">PERSONALIZE YOUR ASSISTANT</span><h1>{tab}</h1></div><span className="local-label"><span className="brand-dot"/>{native?'LOCAL':'PREVIEW'}</span></header>
  {(notice||error)&&<div role="status" className={error?'notice error':'notice success'}>{error||notice}</div>}
  {tab==='Setup'&&<>
@@ -177,11 +190,13 @@ function Settings(){
  <button disabled={busy||!loaded} onClick={scan}>Refresh installed models</button>
  {inventory&&<p className="description">Ollama: {inventory.health.ollama_reachable?'reachable':'not confirmed'} · Whisper: {inventory.managed_whisper_path?'file found (not verified)':'not found'}</p>}</div>
  {catalog.map(([id,title,description,requirement],index)=><div className="section-box model-card" key={id}>{[0,1,5].includes(index)&&<div className="eyebrow model-group">{index===0?'Speech recognition':index===1?'Local intelligence':'Voice output'}</div>}<div className="model-heading"><div><h2>{title} {(id==='qwen-small'||id==='chatterbox-nano')&&<span className="model-recommended">Recommended</span>}</h2><p>{description}</p><small>{requirement}</small></div><button className="primary" disabled={busy||!loaded} onClick={()=>void download(id,title)}>{downloading===id?'Downloading…':downloaded[id]?'Download again':'Download'}</button></div>
- {downloading===id&&<div role="status"><progress aria-label={title+' download progress'} max={progress.total||undefined} value={progress.total?progress.completed:undefined}/><small>{progress.total?Math.round(progress.completed/progress.total*100)+'% of current layer':'Downloading or verifying…'}</small></div>}
+ {downloading===id&&<div role="status"><progress aria-label={title+' download progress'} max={progress.total||undefined} value={progress.total?progress.completed:undefined}/><small>{progress.total?Math.round(progress.completed/progress.total*100)+'% of current layer':'Downloading or verifying…'}</small>{ollamaModels[id]&&<button disabled={stopping} onClick={()=>void stopWaiting()}>{stopping?'Stopping…':'Stop waiting'}</button>}</div>}
  {downloaded[id]&&<p className="pass">{downloaded[id]}</p>}
- {inventory&&({ 'qwen-small':'qwen3:1.7b','qwen-large':'qwen3:4b',embedding:'nomic-embed-text:latest',vision:'llava:latest'} as Record<string,string>)[id]&&inventory.health.available_models.includes(({ 'qwen-small':'qwen3:1.7b','qwen-large':'qwen3:4b',embedding:'nomic-embed-text:latest',vision:'llava:latest'} as Record<string,string>)[id])&&<p className="pass">Installed tag detected</p>}
+ {installed(id)&&<p className="pass">Installed tag detected</p>}
+ {(installed(id)||(downloaded[id]&&ollamaModels[id])||(id==='whisper'&&inventory?.managed_whisper_path))&&<button disabled={busy||!loaded} onClick={()=>useModel(id)}>Use {title}</button>}
+
  </div>)}
- <button disabled={busy||!loaded} onClick={()=>setTab('Config')}>Configure downloaded models</button>
+ <div className="sticky-actions model-actions"><button disabled={busy||!loaded} onClick={()=>setTab('Config')}>Configure models</button><button className="primary" disabled={busy||!loaded} onClick={save}>Save settings</button></div>
  </>}
  {tab==='Config'&&<><div className="section-box"><h2>Speech recognition</h2>{field('whisper_model','Whisper model path','Full location of ggml-base.bin (or another GGML model).')}<label className="field"><span>Language</span><select value={config.language} onChange={e=>set('language',e.target.value)}><option value="auto">Auto-detect</option><option value="en">English</option><option value="tl">Filipino / Tagalog</option></select></label></div><div className="section-box"><h2>Local intelligence</h2><label className="field"><span>Inference provider</span><select disabled={busy||!loaded} value={config.inference_provider} onChange={e=>set('inference_provider',e.target.value as Config['inference_provider'])}><option value="ollama">Ollama (default)</option><option value="openai-local">Local OpenAI-compatible (text only)</option></select></label>{config.inference_provider==='openai-local'&&<>{field('inference_url','Local inference URL','Literal loopback HTTP address only.')}{field('inference_model','Local inference model','Exact server model identifier. Tool, vision and knowledge actions are disabled in this mode.')}<p className="description">No automatic fallback. The readiness check lists models only; live conversation is not verified.</p></>}{field('ollama_url','Ollama URL','Literal loopback address only. No cloud model endpoints.')}{field('chat_model','Chat model','Start with qwen3:1.7b or qwen3:4b.')}{field('embedding_model','Embedding model','Re-index sources in Knowledge after switching or updating this model.')}{field('vision_model','Vision model','Only used for explicitly approved screen capture.')}</div><div className="section-box"><h2>Voice output</h2><label className="toggle-row"><span>Enable spoken responses</span><input type="checkbox" disabled={busy||!loaded} checked={config.tts_enabled} onChange={e=>set('tts_enabled',e.target.checked)}/></label><label className="field"><span>Speech provider</span><select value={config.tts_provider} disabled={busy||!loaded} onChange={e=>set('tts_provider',e.target.value as Config['tts_provider'])}><option value="chatterbox">Chatterbox (default)</option><option value="kokoro">Kokoro-compatible (optional)</option></select></label>{field('tts_url','Speech server URL','Local OpenAI-style speech endpoint.')}{field('voice','Voice','Voice identifier configured on your local server.')}</div><div className="section-box"><h2>Personality</h2><textarea aria-label="System prompt" rows={4} value={config.system_prompt} onChange={e=>set('system_prompt',e.target.value)}/></div><div className="sticky-actions"><button className="primary" disabled={!loaded||busy} onClick={save}>Save settings</button></div></>}
  {tab==='Voice & hotkeys'&&<><div className="section-box"><h2>Microphone</h2><p className="description">Choose the system default or scan and select a named microphone. Nothing is recorded by scanning.</p><button disabled={busy||!loaded} onClick={refreshInputs}>Refresh microphones</button><label className="field"><span>Input device</span><select disabled={busy||!loaded} value={config.microphone_name} onChange={e=>set('microphone_name',e.target.value)}><option value="">System default</option>{config.microphone_name&&!inputs?.devices.some(d=>d.name===config.microphone_name)&&<option value={config.microphone_name} disabled>{config.microphone_name} (not confirmed)</option>}{inputs?.devices.map(d=><option key={d.name} value={d.name} disabled={d.ambiguous}>{d.name}{d.ambiguous?' (ambiguous)':''}</option>)}</select><small>{microphoneStatus(config.microphone_name,inputs)}</small></label><p className="description">A missing or ambiguous named device will stop recording rather than switch microphones. Capture is limited to 60 seconds; lost release or interrupted capture is discarded.</p></div><div className="section-box"><h2>Global shortcuts</h2><label className="field"><span>Shortcut profile</span><select disabled={busy||!loaded} value={config.hotkey_profile} onChange={e=>set('hotkey_profile',e.target.value)}>{hotkeyProfiles.map(p=><option key={p.id} value={p.id}>{p.talk} / {p.dismiss}</option>)}</select><small>Save, quit from the tray, then reopen to register the new profile.</small></label>{hotkeys&&<><p>Active push-to-talk: <kbd>{hotkeys.talk}</kbd> — {hotkeys.talk_registered?'registered':native?'not registered':'preview only'}</p><p>Active dismiss: <kbd>{hotkeys.dismiss}</kbd> — {hotkeys.dismiss_registered?'registered':native?'not registered':'preview only'}</p>{savedProfile!==hotkeys.profile&&<p className="notice">Restart required for saved shortcut profile.</p>}{config.hotkey_profile!==savedProfile&&<p className="description">Shortcut changes are not yet saved.</p>}</>}<p className="description">If registration conflicts with another application, use the on-screen microphone or choose the other profile. Text chat remains available.</p></div><button className="primary" disabled={busy||!loaded} onClick={save}>Save voice settings</button></>}
