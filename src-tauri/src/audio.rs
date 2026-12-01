@@ -467,6 +467,40 @@ mod tests {
         println!("LIVE_WHISPER_PASS elapsed_ms={}", started.elapsed().as_millis());
     }
     #[test]
+    #[ignore = "requires pinned Whisper and synthetic WAV"]
+    fn live_whisper_verify_wake_only() {
+        let model = std::env::var("VOICE_UAT_WHISPER_MODEL").unwrap();
+        let wav = std::fs::read(std::env::var("VOICE_UAT_WAKE_WAV").unwrap()).unwrap();
+        assert!(wav.len() >= 44 && wav.len() <= 300_000);
+        assert_eq!(&wav[..4], b"RIFF");
+        assert_eq!(&wav[8..12], b"WAVE");
+        let mut offset = 12;
+        let mut format_ok = false;
+        let mut pcm = None;
+        while offset + 8 <= wav.len() {
+            let id = &wav[offset..offset+4];
+            let len = u32::from_le_bytes(wav[offset+4..offset+8].try_into().unwrap()) as usize;
+            let start = offset + 8;
+            assert!(len <= wav.len() - start);
+            let data = &wav[start..start+len];
+            if id == b"fmt " && len >= 16 {
+                format_ok = data[..8] == [1,0,1,0,128,62,0,0] && data[14..16] == [16,0];
+            }
+            if id == b"data" { pcm = Some(data); }
+            offset = start + len + len % 2;
+        }
+        assert!(format_ok);
+        let bytes = pcm.unwrap();
+        assert!(bytes.len() % 2 == 0);
+        let audio = bytes.chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]]) as f32 / 32768.0).collect();
+        let transcript = transcribe(audio, &model, "en").unwrap();
+        let normalized = transcript.trim().trim_end_matches(|c: char| matches!(c, '.' | '!' | '?')).trim();
+        let mut words = normalized.split_whitespace();
+        let accepted = words.next().is_some_and(|w| w.trim_end_matches(',').eq_ignore_ascii_case("hey"))
+            && words.next().is_some_and(|w| w.eq_ignore_ascii_case("jarvis")) && words.next().is_none();
+        println!("{}", if accepted { "WAKE_VERIFY_YES" } else { "WAKE_VERIFY_NO" });
+    }
+    #[test]
     #[ignore = "requires pinned Whisper and synthetic wake PCM"]
     fn live_whisper_wake_phrase() {
         let model = std::env::var("VOICE_UAT_WHISPER_MODEL").unwrap();
