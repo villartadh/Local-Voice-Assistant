@@ -19,17 +19,6 @@ try {
     $recognizer = $installed | Where-Object { $_.Culture.Name -eq 'en-US' } | Select-Object -First 1
     if (-not $recognizer) { $report.result = 'UNAVAILABLE'; throw 'No installed offline en-US recognizer' }
     $report.recognizer = $recognizer.Name
-    $engine = New-Object System.Speech.Recognition.SpeechRecognitionEngine($recognizer)
-    $builder = New-Object System.Speech.Recognition.GrammarBuilder
-    $builder.Culture = $recognizer.Culture
-    $builder.Append('hey jarvis')
-    $grammar = New-Object System.Speech.Recognition.Grammar($builder)
-    $grammar.Name = 'wake'
-    $engine.LoadGrammar($grammar)
-    # Competing free speech grammar prevents treating every input as the target.
-    $dictation = New-Object System.Speech.Recognition.DictationGrammar
-    $dictation.Name = 'other'
-    $engine.LoadGrammar($dictation)
     $speech = New-Object System.Speech.Synthesis.SpeechSynthesizer
     $voice = $speech.GetInstalledVoices() | Where-Object { $_.Enabled -and $_.VoiceInfo.Culture.Name -eq 'en-US' } | Select-Object -First 1
     if (-not $voice) { $report.result = 'UNAVAILABLE'; throw 'No installed en-US synthetic voice' }
@@ -50,25 +39,42 @@ try {
         $speech.SetOutputToWaveFile($path)
         $speech.Speak($case.phrase)
         $speech.SetOutputToNull()
-        $engine.SetInputToWaveFile($path)
-        $timer = [Diagnostics.Stopwatch]::StartNew()
         $detected = $false
         $best = 0.0
+        $caseError = $false
+        $timer = [Diagnostics.Stopwatch]::StartNew()
         try {
-            while ($null -ne ($result = $engine.Recognize())) {
-                if ($result.Grammar.Name -eq 'wake' -and $result.Text.Trim() -ieq 'hey jarvis') {
-                    $best = [Math]::Max($best, [double]$result.Confidence)
-                    if ($result.Confidence -ge $report.threshold) { $detected = $true }
-                }
+            # Each file gets a fresh recognizer and independent grammar state.
+            $engine = New-Object System.Speech.Recognition.SpeechRecognitionEngine($recognizer)
+            $builder = New-Object System.Speech.Recognition.GrammarBuilder
+            $builder.Culture = $recognizer.Culture
+            $builder.Append('hey jarvis')
+            $grammar = New-Object System.Speech.Recognition.Grammar($builder)
+            $grammar.Name = 'wake'
+            $engine.LoadGrammar($grammar)
+            # Competing free speech grammar prevents treating every input as the target.
+            $dictation = New-Object System.Speech.Recognition.DictationGrammar
+            $dictation.Name = 'other'
+            $engine.LoadGrammar($dictation)
+            $engine.SetInputToWaveFile($path)
+            # The fixtures contain one utterance. Do not call Recognize again
+            # after the recognizer has consumed the file and detached its input.
+            $result = $engine.Recognize()
+            if ($null -ne $result -and $result.Grammar.Name -eq 'wake' -and $result.Text.Trim() -ieq 'hey jarvis') {
+                $best = [double]$result.Confidence
+                $detected = ($best -ge $report.threshold)
             }
+        } catch {
+            $caseError = $true
+            Write-Warning ('Recognition failed for ' + $case.id + ': ' + $_.Exception.GetType().Name)
         } finally {
             $timer.Stop()
-            $engine.SetInputToNull()
+            if ($engine) { $engine.Dispose(); $engine = $null }
         }
         $report.cases += [ordered]@{
             id = $case.id; expected = $case.expected; detected = $detected
             confidence = [Math]::Round($best, 4); elapsed_ms = $timer.ElapsedMilliseconds
-            pass = ($detected -eq $case.expected)
+            error = $caseError; pass = (-not $caseError -and $detected -eq $case.expected)
         }
     }
     if (@($report.cases | Where-Object { -not $_.pass }).Count -ne 0) {
