@@ -14,3 +14,5 @@
 .orb-zone.wake-extended{--orb:#ec4d68;--orb2:#ffadad}.wake-extended .orb{animation:breathe .85s infinite}.wake-extended .wave i{animation:wave .55s alternate infinite}
 
 .orb-zone.wake-followup{--orb:#ec4d68;--orb2:#ffadad}.wake-followup .orb{animation:breathe .85s infinite}.wake-followup .wave i{animation:wave .55s alternate infinite}
+
+.orb-zone.wake-continuous{--orb:#ec4d68;--orb2:#ffadad}.wake-continuous .orb{animation:breathe .85s infinite}.wake-continuous .wave i{animation:wave .55s alternate infinite}

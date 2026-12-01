@@ -6,7 +6,7 @@ import {OrderedAudio} from './player';
 import {decodeKnowledgeText,MAX_KNOWLEDGE_BYTES} from './knowledge-import';
 import {decodeDocx,MAX_DOCX_BYTES} from './docx-import';
 const MAX_PDF_BYTES=5_000_000;
-const labels={idle:'Ready to listen',starting:'Opening microphone…',listening:'Listening…','wake-listening':'Listening for Hey Jarvis (up to 8s)…','wake-extended':'Listening for Hey Jarvis (up to 30s)…','wake-followup':'Wake phrase recognized — say your command…',processing:'Transcribing…',thinking:'Thinking…',speaking:'Speaking…',error:'Needs attention'};
+const labels={idle:'Ready to listen',starting:'Opening microphone…',listening:'Listening…','wake-listening':'Listening for Hey Jarvis (up to 8s)…','wake-extended':'Listening for Hey Jarvis (up to 30s)…','wake-continuous':'Listening for Hey Jarvis (up to 5 min)…','wake-followup':'Wake phrase recognized — say your command…',processing:'Transcribing…',thinking:'Thinking…',speaking:'Speaking…',error:'Needs attention'};
 const tools=[
  ['current_time','Current time','Get today’s date and time.'],
  ['search_knowledge','Knowledge search','Search the documents you added on this device.'],
@@ -89,6 +89,7 @@ function Orb(){
        <strong className="phase-label">{labels[phase]}</strong><div className="hint">{hotkeys?.talk_registered?<><kbd>{hotkeys.talk}</kbd> to talk</>:native?'Hold the microphone to talk':'Hold the microphone (preview)'}</div>
        {phase==='idle'&&<button className="stop-button" disabled={!native} onClick={()=>call('arm_wake_once',{extended:false})} title="Opens the microphone for up to eight seconds; say Hey Jarvis followed by a command.">Hey Jarvis · listen once (up to 8s)</button>}
        {phase==='idle'&&native&&<button className="stop-button" onClick={()=>call('arm_wake_once',{extended:true})} title="One explicit session, microphone open for up to 30 seconds; stops after first speech candidate.">Hands-free wait (30s)</button>}
+       {phase==='idle'&&native&&<button className="stop-button" onClick={()=>call('arm_wake_once',{continuous:true})} title="Experimental Windows only. Say Hey Jarvis alone, then wait for the command prompt. Waits up to five minutes for the phrase, then allows one eight-second command.">Wake session (5 min · beta)</button>}
        {phase!=='idle'&&<button className="stop-button" onClick={()=>call('cancel_turn')}><Icon name="stop" size={13}/> Stop</button>}
      </div>
      <form className="input-bar" onSubmit={submit}><input aria-label="Type a message" placeholder="Or type a message…" value={message} onChange={e=>setMessage(e.target.value)}/><button aria-label="Send message" disabled={!message.trim()} className="send-button"><Icon name="send"/></button></form>

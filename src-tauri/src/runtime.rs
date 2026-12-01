@@ -17,11 +17,18 @@ use tokio::sync::{mpsc, oneshot, watch, Semaphore};
 use voice_core::{Config, Message, ToolIntent};
 
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
-enum CaptureSource { Global, Manual, Wake, WakeExtended, WakeFollowup }
+enum CaptureSource { Global, Manual, Wake, WakeExtended, WakeContinuous, WakeFollowup }
 impl CaptureSource {
     fn wake_seconds(self) -> Option<usize> {
-        match self { Self::Wake | Self::WakeFollowup => Some(8), Self::WakeExtended => Some(30), _ => None }
+        match self { Self::Wake | Self::WakeFollowup => Some(8), Self::WakeExtended | Self::WakeContinuous => Some(30), _ => None }
     }
+}
+
+// Reserve ten seconds for the existing microphone-open timeout. No new
+// capture starts with less than two seconds of usable listening time.
+fn wake_retry_seconds(remaining: std::time::Duration) -> Option<usize> {
+    let seconds = remaining.as_secs();
+    (seconds >= 12).then(|| (seconds - 10).min(30) as usize)
 }
 
 struct PendingCapture {
@@ -222,6 +229,7 @@ impl Engine {
     }
     fn start_capture(&self, app: &AppHandle, source: CaptureSource) {
         let cfg = self.cfg();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(300);
         let (id, rx, capture) = {
             let mut active = self.0.active.lock().unwrap();
             if active.capture.is_some() {
@@ -257,6 +265,19 @@ impl Engine {
             let work = async {
                 let mut capture = capture;
                 let mut capture_source = source;
+                // Rearm only within the original visible, explicitly activated turn.
+                let rearm = || -> Result<Option<audio::Capture>> {
+                    let mut active = engine.0.active.lock().unwrap();
+                    let Some(seconds) = wake_retry_seconds(deadline.saturating_duration_since(std::time::Instant::now())) else { return Ok(None); };
+                    if active.id != id || active.capture.is_some() ||
+                        !app.get_webview_window("main").is_some_and(|w| w.is_visible().unwrap_or(false)) {
+                        return Ok(None);
+                    }
+                    let next = audio::record(cfg.microphone_name.clone(), Some(seconds))?;
+                    active.capture = Some(PendingCapture { stop: next.stop.clone(), source: CaptureSource::WakeContinuous, stopping: false });
+                    status(&app, id, "starting");
+                    Ok(Some(next))
+                };
                 loop {
                 let audio::Capture { stop, started, result } = capture;
                 // If a driver hangs opening a stream, abandon this turn after ten
@@ -265,7 +286,7 @@ impl Engine {
                     Ok(Ok(())) => {
                         let a = engine.0.active.lock().unwrap();
                         if a.id == id && a.capture.as_ref().is_some_and(|c| !c.stopping) {
-                            status(&app, id, match capture_source { CaptureSource::Wake => "wake-listening", CaptureSource::WakeExtended => "wake-extended", CaptureSource::WakeFollowup => "wake-followup", _ => "listening" });
+                            status(&app, id, match capture_source { CaptureSource::Wake => "wake-listening", CaptureSource::WakeExtended => "wake-extended", CaptureSource::WakeContinuous => "wake-continuous", CaptureSource::WakeFollowup => "wake-followup", _ => "listening" });
                         }
                     }
                     Ok(Err(_)) => {} // Worker failed before readiness; read its error below.
@@ -277,7 +298,14 @@ impl Engine {
                 }
                 let completed = result.await;
                 engine.clear_capture(id);
-                let audio = completed??;
+                let audio = match completed? {
+                    Ok(audio) => audio,
+                    Err(e) if capture_source == CaptureSource::WakeContinuous && e.is::<audio::NoWakeSpeech>() => {
+                        if let Some(next) = rearm()? { capture = next; continue; }
+                        return Ok(());
+                    }
+                    Err(e) => return Err(e),
+                };
                 status(&app, id, "processing");
                 let model = cfg.whisper_model.clone();
                 let lang = cfg.language.clone();
@@ -287,12 +315,23 @@ impl Engine {
                 let cache = engine.0.whisper_cache.clone();
                 let text = tokio::task::spawn_blocking(move || {
                     let _permit = permit;
+                    #[cfg(windows)]
+                    if capture_source == CaptureSource::WakeContinuous && !crate::wake_detector::classify(&audio)? {
+                        return Ok(String::new());
+                    }
                     let result = cache.lock().unwrap().transcribe(audio, &model, &lang);
                     audio::schedule_whisper_eviction(cache);
                     result
                 }).await??;
                 if !engine.is_current(id) { return Ok(()); }
-                if matches!(capture_source, CaptureSource::Wake | CaptureSource::WakeExtended)
+                if capture_source == CaptureSource::WakeContinuous {
+                    if std::time::Instant::now() >= deadline { return Ok(()); }
+                    if !voice_core::is_wake_phrase(&text) {
+                        if let Some(next) = rearm()? { capture = next; continue; }
+                        return Ok(());
+                    }
+                }
+                if matches!(capture_source, CaptureSource::Wake | CaptureSource::WakeExtended | CaptureSource::WakeContinuous)
                     && voice_core::is_wake_phrase(&text) {
                     // The original explicit arming authorizes one bounded follow-up.
                     // Check and acquire under the same turn lock so Stop cannot rearm.
@@ -640,9 +679,14 @@ fn start_recording(app: AppHandle, state: State<'_, Engine>) {
     state.start_capture(&app, CaptureSource::Manual);
 }
 #[tauri::command]
-fn arm_wake_once(app: AppHandle, window: tauri::WebviewWindow, state: State<'_, Engine>, extended: Option<bool>) -> Result<(), String> {
+fn arm_wake_once(app: AppHandle, window: tauri::WebviewWindow, state: State<'_, Engine>, extended: Option<bool>, continuous: Option<bool>) -> Result<(), String> {
     if window.label() != "main" || !window.is_visible().unwrap_or(false) {
         return Err("Wake listening requires the visible assistant window.".into());
+    }
+    if continuous.unwrap_or(false) {
+        if !cfg!(windows) { return Err("Experimental five-minute wake listening requires Windows.".into()); }
+        state.start_capture(&app, CaptureSource::WakeContinuous);
+        return Ok(());
     }
     state.start_capture(&app, if extended.unwrap_or(false) { CaptureSource::WakeExtended } else { CaptureSource::Wake });
     Ok(())
@@ -1025,5 +1069,19 @@ mod approval_tests {
         assert!(budget.begin("take_screenshot"));
         assert!(!budget.begin("open_url"));
         assert!(ApprovalBudget::default().begin("read_clipboard"));
+    }
+}
+
+#[cfg(test)]
+mod wake_session_tests {
+    use super::*;
+    #[test]
+    fn retry_window_reserves_open_timeout() {
+        use std::time::Duration;
+        assert_eq!(wake_retry_seconds(Duration::from_secs(300)), Some(30));
+        assert_eq!(wake_retry_seconds(Duration::from_secs(25)), Some(15));
+        assert_eq!(wake_retry_seconds(Duration::from_secs(12)), Some(2));
+        assert_eq!(wake_retry_seconds(Duration::from_secs(11)), None);
+        assert_eq!(wake_retry_seconds(Duration::ZERO), None);
     }
 }

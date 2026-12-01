@@ -135,3 +135,11 @@ test('wake follow-up remains on the same turn and cannot revive a cancelled turn
  assert.equal(applyEvent(s,{turn:40,kind:'state',data:'wake-followup'}),s);
  assert.equal(s.phase,'idle');
 });
+
+test('continuous wake wait ignores stale rearm after stop',()=>{
+ let s=applyEvent(emptyTurn(50),{turn:50,kind:'state',data:'wake-continuous'});
+ assert.equal(s.phase,'wake-continuous');
+ s=applyEvent(s,{turn:51,kind:'reset',data:null});
+ assert.equal(applyEvent(s,{turn:50,kind:'state',data:'wake-continuous'}),s);
+ assert.equal(s.phase,'idle');
+});
