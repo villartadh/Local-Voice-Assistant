@@ -25,7 +25,7 @@ struct CaptureSlot;
 impl Drop for CaptureSlot {
     fn drop(&mut self) { CAPTURE_BUSY.store(false, Ordering::SeqCst); }
 }
-pub fn record(name: String) -> Result<Capture> {
+pub fn record(name: String, timed: bool) -> Result<Capture> {
     if CAPTURE_BUSY.swap(true, Ordering::SeqCst) {
         bail!("Previous microphone capture is still closing; try again shortly");
     }
@@ -35,7 +35,7 @@ pub fn record(name: String) -> Result<Capture> {
     let (ready, started) = oneshot::channel();
     let (tx, result) = oneshot::channel();
     std::thread::Builder::new().name("voice-capture".into()).spawn(move || {
-        let outcome = capture(rx, errors, ready, &name);
+        let outcome = capture(rx, errors, ready, &name, timed);
         drop(slot);
         let _ = tx.send(outcome);
     })?;
@@ -83,7 +83,7 @@ fn check_open_control(stop: &mpsc::Receiver<Control>) -> Result<()> {
         Ok(Control::Cancel) | Err(mpsc::TryRecvError::Disconnected) => bail!("Recording cancelled"),
     }
 }
-fn capture(stop: mpsc::Receiver<Control>, errors: mpsc::Sender<Control>, ready: oneshot::Sender<()>, name: &str) -> Result<Vec<f32>> {
+fn capture(stop: mpsc::Receiver<Control>, errors: mpsc::Sender<Control>, ready: oneshot::Sender<()>, name: &str, timed: bool) -> Result<Vec<f32>> {
     check_open_control(&stop)?;
     let device = choose_device(name)?;
     let supported = device.default_input_config().context("Could not read microphone format")?;
@@ -95,7 +95,8 @@ fn capture(stop: mpsc::Receiver<Control>, errors: mpsc::Sender<Control>, ready: 
     let config = supported.config();
     // Downmix in the callback so memory stays bounded even with multi-channel input.
     let pcm = Arc::new(Mutex::new(Vec::<f32>::with_capacity(rate * 2)));
-    let max = rate * MAX_SECONDS;
+    let seconds = if timed { 8 } else { MAX_SECONDS };
+    let max = rate * seconds;
     let err = move |e: cpal::StreamError| {
         let _ = errors.send(Control::Failed(e.to_string()));
     };
@@ -119,9 +120,10 @@ fn capture(stop: mpsc::Receiver<Control>, errors: mpsc::Sender<Control>, ready: 
     check_open_control(&stop)?;
     stream.play().context("Could not start microphone; check device and permissions")?;
     let _ = ready.send(());
-    let control = stop.recv_timeout(Duration::from_secs(MAX_SECONDS as u64));
+    let control = stop.recv_timeout(Duration::from_secs(seconds as u64));
     drop(stream);
-    check_end_control(control)?;
+    // Only explicitly armed one-shot capture may finish on timeout.
+    check_end_control(control, timed)?;
     // A stream error or cancellation racing the release must not send partial audio.
     while let Ok(control) = stop.try_recv() {
         match control {
@@ -133,11 +135,12 @@ fn capture(stop: mpsc::Receiver<Control>, errors: mpsc::Sender<Control>, ready: 
     let mono = std::mem::take(&mut *pcm.lock().unwrap());
     finish_audio(&mono, rate)
 }
-fn check_end_control(control: std::result::Result<Control, mpsc::RecvTimeoutError>) -> Result<()> {
+fn check_end_control(control: std::result::Result<Control, mpsc::RecvTimeoutError>, timed: bool) -> Result<()> {
     match control {
         Ok(Control::Finish) => Ok(()),
         Ok(Control::Failed(e)) => bail!("Microphone failed: {e}"),
         Ok(Control::Cancel) | Err(mpsc::RecvTimeoutError::Disconnected) => bail!("Recording cancelled"),
+        Err(mpsc::RecvTimeoutError::Timeout) if timed => Ok(()),
         Err(mpsc::RecvTimeoutError::Timeout) => bail!("Recording reached the 60-second limit and was discarded; release and try again"),
     }
 }
@@ -242,11 +245,18 @@ mod tests {
     }
     #[test]
     fn timeout_cancel_disconnect_and_stream_error_fail_closed() {
-        assert!(check_end_control(Ok(Control::Finish)).is_ok());
-        assert!(check_end_control(Ok(Control::Cancel)).is_err());
-        assert!(check_end_control(Ok(Control::Failed("unplugged".into()))).is_err());
-        assert!(check_end_control(Err(mpsc::RecvTimeoutError::Timeout)).is_err());
-        assert!(check_end_control(Err(mpsc::RecvTimeoutError::Disconnected)).is_err());
+        assert!(check_end_control(Ok(Control::Finish), false).is_ok());
+        assert!(check_end_control(Ok(Control::Cancel), false).is_err());
+        assert!(check_end_control(Ok(Control::Failed("unplugged".into())), false).is_err());
+        assert!(check_end_control(Err(mpsc::RecvTimeoutError::Timeout), false).is_err());
+        assert!(check_end_control(Err(mpsc::RecvTimeoutError::Disconnected), false).is_err());
+    }
+    #[test]
+    fn only_armed_capture_can_finish_on_timeout() {
+        assert!(check_end_control(Err(mpsc::RecvTimeoutError::Timeout), true).is_ok());
+        assert!(check_end_control(Ok(Control::Cancel), true).is_err());
+        assert!(check_end_control(Ok(Control::Failed("unplugged".into())), true).is_err());
+        assert!(check_end_control(Err(mpsc::RecvTimeoutError::Disconnected), true).is_err());
     }
     // Live model exercise, explicitly invoked by the disposable Windows CI runner.
     // Synthetic speech avoids private recordings and does not claim microphone UAT.

@@ -17,7 +17,7 @@ use tokio::sync::{mpsc, oneshot, watch, Semaphore};
 use voice_core::{Config, Message, ToolIntent};
 
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
-enum CaptureSource { Global, Manual }
+enum CaptureSource { Global, Manual, Wake }
 
 struct PendingCapture {
     stop: std::sync::mpsc::Sender<audio::Control>,
@@ -227,7 +227,7 @@ impl Engine {
             let capture = if cfg.whisper_model.is_empty() || !std::path::Path::new(&cfg.whisper_model).is_file() {
                 Err(anyhow!("Select a downloaded Whisper model in Settings before recording; text chat remains available"))
             } else {
-                audio::record(cfg.microphone_name.clone())
+                audio::record(cfg.microphone_name.clone(), source == CaptureSource::Wake)
             };
             if let Ok(capture) = &capture {
                 active.capture = Some(PendingCapture { stop: capture.stop.clone(), source, stopping: false });
@@ -255,7 +255,7 @@ impl Engine {
                     Ok(Ok(())) => {
                         let a = engine.0.active.lock().unwrap();
                         if a.id == id && a.capture.as_ref().is_some_and(|c| !c.stopping) {
-                            status(&app, id, "listening");
+                            status(&app, id, if source == CaptureSource::Wake { "wake-listening" } else { "listening" });
                         }
                     }
                     Ok(Err(_)) => {} // Worker failed before readiness; read its error below.
@@ -279,6 +279,15 @@ impl Engine {
                     audio::transcribe(audio, &model, &lang)
                 }).await??;
                 if !engine.is_current(id) { return Ok(()); }
+                let text = if source == CaptureSource::Wake {
+                    match voice_core::wake_command(&text) {
+                        Some(command) => command.to_owned(),
+                        None => {
+                            send(&app, id, "warning", json!("No leading Hey Jarvis command detected. Nothing was sent to the assistant."));
+                            return Ok(());
+                        }
+                    }
+                } else { text };
                 engine.respond(&app, id, cfg, text).await
             };
             engine.with_cancel(&app, id, rx, work).await;
@@ -598,6 +607,14 @@ fn start_recording(app: AppHandle, state: State<'_, Engine>) {
     state.start_capture(&app, CaptureSource::Manual);
 }
 #[tauri::command]
+fn arm_wake_once(app: AppHandle, window: tauri::WebviewWindow, state: State<'_, Engine>) -> Result<(), String> {
+    if window.label() != "main" || !window.is_visible().unwrap_or(false) {
+        return Err("Wake listening requires the visible assistant window.".into());
+    }
+    state.start_capture(&app, CaptureSource::Wake);
+    Ok(())
+}
+#[tauri::command]
 fn stop_recording(app: AppHandle, state: State<'_, Engine>) {
     state.stop_capture(&app, CaptureSource::Manual);
 }
@@ -899,6 +916,7 @@ pub fn run() {
             get_setup_required,
             set_config,
             start_recording,
+            arm_wake_once,
             stop_recording,
             cancel_recording,
             list_input_devices,

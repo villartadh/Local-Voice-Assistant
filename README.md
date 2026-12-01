@@ -71,3 +71,7 @@ GitHub Actions run [46142813151](https://github.com/villartadh/Local-Voice-Assis
 - Full desktop native validation, live AI and hardware acceptance are **PENDING**, even when mock tests pass.
 
 See [HANDOFF.md](HANDOFF.md), [v0.1.1 engineering evidence](docs/ENGINEERING-v0.1.1.md), [security and privacy](docs/SECURITY.md), and [manual UAT](docs/UAT.md).
+
+### One-shot wake phrase (experimental)
+
+On the native assistant, tap **Hey Jarvis · listen once (8s)** and say “Hey Jarvis” followed by your command. The microphone closes automatically after eight seconds; local Whisper checks the leading phrase before sending only the command to the local model. Stop or Dismiss cancels the session. Nothing is armed at startup, and ordinary push-to-talk is unchanged. This is not background or always-on wake-word detection; physical microphone accuracy still requires validation.
