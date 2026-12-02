@@ -5,6 +5,7 @@ on:
     paths:
       - 'scripts/test-managed-speech-lifecycle.py'
       - 'scripts/setup-chatterbox-runtime.ps1'
+      - 'scripts/setup-python-runtime.ps1'
       - 'server/chatterbox_server.py'
       - 'scripts/test-windows-live-chatterbox.ps1'
       - '.github/workflows/live-speech.yml'
@@ -46,3 +47,19 @@ jobs:
           name: windows-live-chatterbox-evidence
           path: evidence/windows-live-chatterbox.json
           if-no-files-found: warn
+  windows-private-python:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install and verify private Python twice
+        shell: powershell
+        run: |
+          $root=Join-Path $env:RUNNER_TEMP ('jarvis-python-'+[guid]::NewGuid().ToString('N'))
+          ./scripts/setup-python-runtime.ps1 -Root $root
+          ./scripts/setup-python-runtime.ps1 -Root $root
+          $python=Join-Path $root 'python-3.11/python.exe'
+          & $python -I -m venv (Join-Path $root 'test-venv')
+          if ($LASTEXITCODE -ne 0) { throw 'Private Python venv failed' }
+          & (Join-Path $root 'test-venv/Scripts/python.exe') -I -m pip --version
+          if ($LASTEXITCODE -ne 0) { throw 'Private Python pip failed' }

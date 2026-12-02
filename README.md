@@ -93,3 +93,7 @@ With a Whisper model configured, explicitly choose **Wake session (5 min · beta
 ### Optional Windows portable Ollama
 
 In Settings → Models, use the portable runtime controls to install the pinned Ollama runtime, start it on loopback port 11435, then save the selected endpoint and download supported models. Installation requires explicit consent and Internet access; normal inference stays local. The runtime uses app-local storage and does not change PATH, require elevation, or configure automatic startup. Stop controls only the process launched by Jarvis. Chatterbox still requires its own running service.
+
+
+### Private Python setup (Windows)
+In Models, check the Chatterbox runtime. If Python 3.11 is missing, choose **Install Python 3.11 runtime** and confirm. The app uses the official Python Install Manager, installing it for the current Windows user if needed, then downloads a private x64 runtime into the app's local runtime directory. This does not request replacement of existing Python or PATH changes. Windows App Installer, internet connectivity and storage are required. A failed partial download is retained on retry. Then install the Chatterbox environment separately. The provisioning path must pass hosted and physical Windows acceptance before release.

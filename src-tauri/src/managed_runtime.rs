@@ -68,7 +68,10 @@ mod windows {
         let exe=dir.join("Scripts/python.exe");
         (exe.is_file() && std::fs::read_to_string(dir.join("jarvis-runtime.version")).is_ok_and(|v|v.trim()=="0.1.7-cpu-v1")).then_some(exe)
     }
-    fn base_python()->Option<PathBuf>{
+    fn base_python(root:&Path)->Option<PathBuf>{
+        let private=root.join("python-3.11");
+        let exe=private.join("python.exe");
+        if exe.is_file() && std::fs::read_to_string(private.join("jarvis-python.version")).is_ok_and(|v|v.trim()=="python-3.11-x64-v1"){return Some(exe);}
         let candidates=[
             std::env::var_os("LOCALAPPDATA").map(|p|PathBuf::from(p).join("Programs/Python/Python311/python.exe")),
             std::env::var_os("ProgramFiles").map(|p|PathBuf::from(p).join("Python311/python.exe")),
@@ -81,9 +84,29 @@ mod windows {
         let _slot=if action=="status"{None}else{if SPEECH_INSTALLING.swap(true,Ordering::AcqRel){return Err("Another speech operation is in progress.".into());}Some(SpeechSlot)};
         match action {
             "status"=>{},
+            "install_python"=>{
+                if base_python(&root).is_none(){
+                    let script=window.app_handle().path().resolve("setup-python-runtime.ps1",tauri::path::BaseDirectory::Resource).map_err(|_|"Python setup resource unavailable.")?;
+                    let system=std::env::var_os("SystemRoot").ok_or("Windows SystemRoot unavailable.")?;
+                    let powershell=PathBuf::from(system).join("System32/WindowsPowerShell/v1.0/powershell.exe");
+                    let target=root.clone();
+                    tokio::task::spawn_blocking(move ||{
+                        let mut child=Command::new(powershell).args(["-NoProfile","-NonInteractive","-File"]).arg(script).arg("-Root").arg(target)
+                            .creation_flags(0x08000000).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().map_err(|_|"Could not launch Python setup.")?;
+                        let deadline=Instant::now()+Duration::from_secs(900);
+                        loop {match child.try_wait(){
+                            Ok(Some(status)) if status.success()=>return Ok(()),
+                            Ok(Some(_))=>return Err("Python setup failed. Check Windows App Installer, network and storage; incomplete files are retained."),
+                            Ok(None) if Instant::now()<deadline=>std::thread::sleep(Duration::from_millis(300)),
+                            _=>{let _=child.kill();let _=child.wait();return Err("Python setup timed out.");}
+                        }}
+                    }).await.map_err(|_|"Python setup interrupted.")??;
+                    if base_python(&root).is_none(){return Err("Python runtime was not verified.".into());}
+                }
+            },
             "install"|"retry"=>{
                 if speech_python(&root).is_none(){
-                    let python=base_python().ok_or("Install 64-bit Python 3.11 in its standard Windows location first.")?;
+                    let python=base_python(&root).ok_or("Install Python 3.11 using the Models tab first.")?;
                     let script=window.app_handle().path().resolve("setup-chatterbox-runtime.ps1",tauri::path::BaseDirectory::Resource).map_err(|_|"Speech setup resource unavailable.")?;
                     let system=std::env::var_os("SystemRoot").ok_or("Windows SystemRoot unavailable.")?;
                     let powershell=PathBuf::from(system).join("System32/WindowsPowerShell/v1.0/powershell.exe");
@@ -139,7 +162,7 @@ mod windows {
             "stop"=>{tokio::task::spawn_blocking(stop_speech).await.map_err(|_|"Speech shutdown interrupted.")??;},
             _=>return Err("Unknown speech runtime action.".into()),
         }
-        Ok(json!({"supported":true,"python_available":base_python().is_some(),"installed":speech_python(&root).is_some(),"partial":root.join("chatterbox-0.1.7").exists() && speech_python(&root).is_none(),"weights_found":original_weights(&models),"running":speech_running(),"url":SPEECH_URL}))
+        Ok(json!({"supported":true,"python_available":base_python(&root).is_some(),"installed":speech_python(&root).is_some(),"partial":root.join("chatterbox-0.1.7").exists() && speech_python(&root).is_none(),"weights_found":original_weights(&models),"running":speech_running(),"url":SPEECH_URL}))
     }
     pub async fn action(window:tauri::WebviewWindow,action:&str)->Result<Value,String>{
         let root=root(&window)?;

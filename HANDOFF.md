@@ -91,3 +91,7 @@ PR #53 at dd02e47: Windows native installer and browser preview passed engineeri
 
 ### 2026-12-02 managed speech checkpoint
 Prior commit 450e0ff passed all five hosted workflows (engineering 46750293726, speech 46750293688, pipeline 46750293668, models 46750293780, wake 46750294678). This increment implements explicit Start/Stop speech, checks the Original weights exist, selects the loopback endpoint in draft settings, and uses a parent-owned stdin lifetime guard. The production adapter lifecycle is exercised on hosted Windows; updated native and lifecycle gates pending. No physical UAT or stable promotion. Python 3.11 remains a prerequisite.
+
+
+### 2026-12-02 private Python checkpoint
+PR #53 at e670ad1 passed five hosted workflows: engineering 46887074240, speech 46887074352, pipeline 46887074238, models 46887074356, wake 46887074403. The non-destructive Chatterbox retry is verified. This increment adds opt-in installation of a private x64 Python 3.11 runtime via the official Python Install Manager, without replacing an existing system interpreter; a separate hosted Windows job exercises provisioning and venv creation. New CI and physical Windows acceptance are pending. Nano/Turbo and managed Kokoro remain open. Preserve the exact v0.8.0 release candidate.

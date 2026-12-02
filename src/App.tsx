@@ -171,13 +171,14 @@ function Settings(){
   });
  };
  const speechAction=(action:string)=>{
+  if(action==='install_python'&&!confirm('Install the official Python Install Manager if needed and download a private 64-bit Python 3.11 runtime? No system-wide Python replacement or PATH changes are requested. Incomplete files are retained on retry.'))return;
   if(action==='install'&&!confirm('Install the pinned CPU Chatterbox Original speech environment? Requires Python 3.11, internet access and several GB of disk space. This does not start speech services.'))return;
   if(action==='retry'&&!confirm('Retry speech installation? The incomplete environment will be renamed and retained, and a fresh copy will be downloaded. This requires additional disk space.'))return;
   if(action==='start'&&!confirm('Start local Chatterbox Original with its built-in voice? The endpoint will be selected in draft settings. No internet model downloads are permitted while running.'))return;
   void task(async()=>{const status=await command<{supported:boolean;python_available:boolean;installed:boolean;partial:boolean;weights_found:boolean;running:boolean;url:string}>('managed_speech',{action});setSpeechStatus(status);
    if(action==='start'&&status.running){set('tts_url',status.url);set('tts_provider','chatterbox');set('voice','default');set('tts_enabled',true);setNotice('Speech server ready; model loads on first request. Save settings to use the local endpoint.');return;}
    if(action==='stop'){setNotice('Managed speech stopped. Saved settings are unchanged.');return;}
-   setNotice(!status.supported?'Speech setup is Windows-only.':status.installed?'Speech environment installed. Service launch and voice generation are separate.':status.partial?'Incomplete installation; retry preserves existing files.':status.python_available?'Python 3.11 found. You can install the speech environment.':'Python 3.11 not found in a standard Windows location.');
+   setNotice(!status.supported?'Speech setup is Windows-only.':status.installed?'Speech environment installed. Service launch and voice generation are separate.':status.partial?'Incomplete installation; retry preserves existing files.':status.python_available?'Python 3.11 found. You can install the speech environment.':'Python 3.11 not found. Install it here first.');
   });
  };
  const refreshInputs=()=>task(async()=>{setInputs(await command<InputDevices>('list_input_devices'));setNotice(native?'Microphone list refreshed. No recording started.':'Simulated microphone list; no device was accessed.');});
@@ -216,7 +217,8 @@ function Settings(){
  </div>
  <div className="section-box"><h2>Chatterbox Original runtime (Windows)</h2><p className="description">Optional CPU environment using an existing 64-bit Python 3.11 installation. This installs the speech dependencies, not the model weights or a running service.</p>
  <button disabled={busy||!loaded} onClick={()=>speechAction('status')}>Check speech runtime</button>
- {speechStatus&&<p className="description">{!speechStatus.supported?'Not supported on this platform.':speechStatus.running?'Managed speech process running':speechStatus.installed?'Speech environment installed':speechStatus.partial?'Incomplete installation; retry preserves existing files':speechStatus.python_available?'Python 3.11 found':'Python 3.11 not found in a standard location'}</p>}
+ {speechStatus&&<p className="description">{!speechStatus.supported?'Not supported on this platform.':speechStatus.running?'Managed speech process running':speechStatus.installed?'Speech environment installed':speechStatus.partial?'Incomplete installation; retry preserves existing files':speechStatus.python_available?'Python 3.11 found':'Python 3.11 not found'}</p>}
+ {speechStatus?.supported&&speechStatus.python_available===false&&<button disabled={busy||!loaded} onClick={()=>speechAction('install_python')}>Install Python 3.11 runtime</button>}
  <button disabled={busy||!loaded||speechStatus?.supported===false||speechStatus?.installed||speechStatus?.python_available===false} onClick={()=>speechAction(speechStatus?.partial?'retry':'install')}>{speechStatus?.partial?'Retry Chatterbox installation':'Install Chatterbox Original runtime'}</button>
  <p className="description">{speechStatus?.weights_found?'Original weight files found (inference not verified).':'Download Chatterbox Original weights, then check speech runtime.'}</p>
  <div className="actions"><button disabled={busy||!loaded||!speechStatus?.installed||!speechStatus.weights_found||speechStatus.running} onClick={()=>speechAction('start')}>Start speech</button><button disabled={busy||!loaded||!speechStatus?.running} onClick={()=>speechAction('stop')}>Stop speech</button></div></div>
