@@ -9,7 +9,16 @@ try {
     # setup-python exposes the exact interpreter; PATH can contain multiple Python installations.
     $basePython = Join-Path $env:pythonLocation 'python.exe'
     if (!(Test-Path -LiteralPath $basePython -PathType Leaf)) { throw 'Hosted Python executable not found' }
-    & "$PSScriptRoot/setup-chatterbox-runtime.ps1" -Root $dir -Python $basePython
+    $partial=Join-Path $dir "chatterbox-0.1.7"
+    New-Item -ItemType Directory -Path $partial | Out-Null
+    Set-Content -LiteralPath (Join-Path $partial "preserve.txt") -Value "fixture"
+    $refused=$false
+    try { & "$PSScriptRoot/setup-chatterbox-runtime.ps1" -Root $dir -Python $basePython } catch { $refused=$true }
+    if (!$refused -or !(Test-Path -LiteralPath (Join-Path $partial "preserve.txt"))) { throw "Incomplete environment was not preserved" }
+    & "$PSScriptRoot/setup-chatterbox-runtime.ps1" -Root $dir -Python $basePython -RetryIncomplete
+    $backups=@(Get-ChildItem -LiteralPath $dir -Directory -Filter "chatterbox-incomplete-*")
+    if ($backups.Count -ne 1 -or !(Test-Path -LiteralPath (Join-Path $backups[0].FullName "preserve.txt"))) { throw "Retry did not preserve the partial environment" }
+    $report.partial_install_recovery="PASS"
     & "$PSScriptRoot/setup-chatterbox-runtime.ps1" -Root $dir -Python $basePython
     $python = Join-Path $dir 'chatterbox-0.1.7/Scripts/python.exe'
     $model = Join-Path $dir 'model'

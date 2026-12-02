@@ -81,20 +81,23 @@ mod windows {
         let _slot=if action=="status"{None}else{if SPEECH_INSTALLING.swap(true,Ordering::AcqRel){return Err("Another speech operation is in progress.".into());}Some(SpeechSlot)};
         match action {
             "status"=>{},
-            "install"=>{
+            "install"|"retry"=>{
                 if speech_python(&root).is_none(){
                     let python=base_python().ok_or("Install 64-bit Python 3.11 in its standard Windows location first.")?;
                     let script=window.app_handle().path().resolve("setup-chatterbox-runtime.ps1",tauri::path::BaseDirectory::Resource).map_err(|_|"Speech setup resource unavailable.")?;
                     let system=std::env::var_os("SystemRoot").ok_or("Windows SystemRoot unavailable.")?;
                     let powershell=PathBuf::from(system).join("System32/WindowsPowerShell/v1.0/powershell.exe");
                     let target=root.clone();
+                    let retry=action=="retry";
                     tokio::task::spawn_blocking(move ||{
-                        let mut child=Command::new(powershell).args(["-NoProfile","-NonInteractive","-File"]).arg(script).arg("-Root").arg(target).arg("-Python").arg(python)
-                            .creation_flags(0x08000000).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().map_err(|_|"Could not launch speech setup.")?;
+                        let mut setup=Command::new(powershell);
+                        setup.args(["-NoProfile","-NonInteractive","-File"]).arg(script).arg("-Root").arg(target).arg("-Python").arg(python);
+                        if retry {setup.arg("-RetryIncomplete");}
+                        let mut child=setup.creation_flags(0x08000000).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().map_err(|_|"Could not launch speech setup.")?;
                         let deadline=Instant::now()+Duration::from_secs(3600);
                         loop {match child.try_wait(){
                             Ok(Some(status)) if status.success()=>return Ok(()),
-                            Ok(Some(_))=>return Err("Speech setup failed. Check Python, disk space, network and Windows script policy."),
+                            Ok(Some(_))=>return Err("Speech setup failed. Check Python, disk space, network and Windows script policy. Refresh speech status before retrying."),
                             Ok(None) if Instant::now()<deadline=>std::thread::sleep(Duration::from_millis(300)),
                             _=>{let _=child.kill();let _=child.wait();return Err("Speech installation timed out.");}
                         }}

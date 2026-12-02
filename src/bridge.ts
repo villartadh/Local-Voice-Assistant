@@ -75,6 +75,8 @@ export async function command<T=void>(name:string,args:Record<string,unknown>={}
  break;
  }
  case 'managed_speech':
+ if(args.action==='status'&&new URLSearchParams(window.location.search).has('demoSpeechPartial')){value={supported:true,python_available:true,installed:false,partial:true,weights_found:false,running:false,url:'http://127.0.0.1:18881'};break;}
+ throw new Error('Portable runtime installation is unavailable in UI preview.');
  case 'managed_ollama':throw new Error('Portable runtime installation is unavailable in UI preview.');
  case 'stop_model_wait':throw new Error('No active preview download.');
  case 'download_model':throw new Error('Model downloads are unavailable in UI preview.');

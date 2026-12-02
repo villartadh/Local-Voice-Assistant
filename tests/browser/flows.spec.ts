@@ -372,3 +372,18 @@ test('Chatterbox runtime controls distinguish installation from speech readiness
  await page.getByRole('button',{name:'Check speech runtime'}).click();
  await expect(page.getByRole('status')).toContainText('unavailable in UI preview');
 });
+
+
+test('partial speech setup offers explicit non-destructive retry',async({page})=>{
+ await page.goto('/?settings=1&demoSpeechPartial=1');
+ await page.getByRole('button',{name:'Models',exact:true}).click();
+ await page.getByRole('button',{name:'Check speech runtime'}).click();
+ const retry=page.getByRole('button',{name:'Retry Chatterbox installation'});
+ await expect(retry).toBeEnabled();
+ page.once('dialog',async d=>{expect(d.message()).toContain('retained');await d.dismiss();});
+ await retry.click();
+ await expect(retry).toBeEnabled();
+ page.once('dialog',d=>d.accept());
+ await retry.click();
+ await expect(page.getByRole('status')).toContainText('unavailable in UI preview');
+});
