@@ -2,6 +2,7 @@ import {useEffect,useRef,useState,type FormEvent} from 'react';
 import packageInfo from '../package.json';
 import {native,command,subscribe,subscribeDownloads} from './bridge';
 import {lightweightPreset,applyEvent,emptyTurn,defaultConfig,setupReadiness,modelInstalled,selectableLocalModels,hotkeyProfiles,microphoneStatus,knowledgeCompatibility,type KnowledgeSearchReport,type InputDevices,type HotkeyStatus,type LocalSetup,type Config,type KnowledgeSource,type Diagnostics,type RuntimeDiagnosticCounts,type VoiceEvent} from './contracts';
+import {setupStarter} from './starter-setup';
 import {OrderedAudio} from './player';
 import {decodeKnowledgeText,MAX_KNOWLEDGE_BYTES} from './knowledge-import';
 import {decodeDocx,MAX_DOCX_BYTES} from './docx-import';
@@ -126,6 +127,16 @@ function Settings(){
  const set=<K extends keyof Config>(key:K,value:Config[K])=>{setHealth(null);if(key==='ollama_url')setInventory(null);setConfig(c=>({...c,[key]:value}));};
  const lightweight=()=>{if(!confirm('Apply the lightweight draft? This selects Qwen3 1.7B, Ollama and Kokoro at http://127.0.0.1:8880 with voice af_heart. Install and start the services separately. Other settings are retained. Nothing is saved until you choose Save.'))return;setHealth(null);setInventory(null);setNotice('Lightweight draft applied. Check the local speech URL and installed models before saving.');setConfig(lightweightPreset);};
  const task=async(fn:()=>Promise<void>)=>{setBusy(true);setError('');setNotice('');try{await fn()}catch(e){setError(String(e))}finally{setBusy(false)}};
+ const [starterVoice,setStarterVoice]=useState(false);
+ const starter=()=>{if(!native||busy||!loaded)return;
+  const speech=starterVoice?' Include one voice output: Chatterbox Original and, if needed, a private Python 3.11 environment.':' Spoken output stays off; replies are text.';
+  if(!confirm('Set up Qwen3 1.7B, multilingual Whisper Base and portable Ollama if no local Ollama is reachable? Existing models are reused. This can use several GB of storage and Internet data.'+speech+' Keep Ollama cloud features disabled. No settings are saved until you choose Save and check services.'))return;
+  void task(async()=>{const result=await setupStarter(config,starterVoice,command,step=>setNotice(step+'…'));
+   setConfig(result.draft);setHealth(null);setInventory(null);setTab('Setup');
+   setNotice('Review the selected models, then choose Save and check services.');
+   if(result.warning)setError(result.warning);
+  });
+ };
  const scan=()=>task(async()=>{setHealth(null);setInventory(null);const result=await command<LocalSetup>('scan_local_setup',{config});setInventory(result);setHealth(result.health);setNotice(native?'Scanned draft settings. No changes saved or models downloaded.':'Simulated preview scan. No real services or files were accessed.');});
  const catalog=[
   ['whisper','Whisper Base','Speech recognition · ~148 MB','Hugging Face · pinned checksum'],
@@ -196,6 +207,7 @@ function Settings(){
  {(notice||error)&&<div role="status" className={error?'notice error':'notice success'}>{error||notice}</div>}
  {tab==='Setup'&&<>
  <div className="setup-intro"><div className="setup-icon"><Icon name="wave" size={30}/></div><div><h2>Get your local assistant ready</h2><p>Connect the models already installed on this computer. Nothing is downloaded or sent to the cloud by these checks.</p></div></div>
+ {native&&<div className="section-box"><h2>Recommended Windows setup</h2><p className="description">Set up just the models needed for local chat and microphone input. Existing models are reused.</p><label><input type="checkbox" checked={starterVoice} disabled={busy||!loaded} onChange={e=>setStarterVoice(e.target.checked)}/> Include spoken replies (Chatterbox Original)</label><div className="actions"><button className="primary" disabled={busy||!loaded} onClick={starter}>Set up recommended models</button></div></div>}
  <div className="section-box"><h2>Find models on this PC</h2><p className="description">Scan the current settings and the managed Windows model folder without saving changes, downloading models or launching services.</p><div className="actions"><button className="primary" disabled={busy||!loaded} onClick={scan}>Scan local models</button><button disabled={busy||!loaded} onClick={()=>setTab('Models')}>Download models</button></div>
  {inventory&&<><p className="description">{inventory.health.ollama_reachable?'Ollama API responded.':'Ollama API not confirmed. Install and start Ollama locally, then scan again.'}</p><p className="description">{inventory.managed_whisper_path?'Managed Whisper file found (presence only; recognition not tested).':'No managed Whisper file found.'}</p>{inventory.managed_whisper_path&&<><p className="detected-path">{inventory.managed_whisper_path}</p><button disabled={busy||!loaded} onClick={()=>set('whisper_model',inventory.managed_whisper_path!)}>Use detected Whisper file</button></>}</>}
  {!native&&<p className="description">Preview mode cannot download models.</p>}<p className="description">Download models in the Models tab. Ollama and speech runtime installation remain separate.</p></div>

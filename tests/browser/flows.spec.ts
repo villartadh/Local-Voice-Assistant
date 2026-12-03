@@ -1,4 +1,5 @@
 import {test,expect} from '@playwright/test';
+import {defaultConfig} from '../../src/contracts';
 test('assistant text, cancel, clear and settings',async({page})=>{
  await page.goto('/');
  await expect(page.getByText('Interface preview — no microphone or AI services connected.')).toBeVisible();
@@ -402,4 +403,40 @@ test('missing Python offers explicit private runtime provisioning',async({page})
  page.once('dialog',d=>d.accept());
  await install.click();
  await expect(page.getByRole('status')).toContainText('unavailable in UI preview');
+});
+
+test('native starter setup waits for consent and downloads only missing models',async({page})=>{
+ await page.addInitScript(({config})=>{
+  const calls:string[]=[];
+  let whisper=false,qwen=false;
+  const state=window as unknown as {__starterCalls:string[];__TAURI_INTERNALS__:unknown;__TAURI_EVENT_PLUGIN_INTERNALS__:unknown};
+  state.__starterCalls=calls;
+  state.__TAURI_EVENT_PLUGIN_INTERNALS__={unregisterListener:()=>{}};
+  state.__TAURI_INTERNALS__={
+   transformCallback:()=>1,
+   invoke:async(name:string,args?:{id?:string;config?:{whisper_model?:string}})=>{
+    calls.push(args?.id?name+':'+args.id:name);
+    if(name==='get_config')return config;
+    if(name==='get_setup_required')return true;
+    if(name==='get_hotkey_status')return {talk_registered:false,dismiss_registered:false};
+    if(name==='list_sources')return [];
+    if(name==='scan_local_setup')return {health:{ollama_reachable:true,available_models:qwen?['qwen3:1.7b']:[],whisper_file_exists:whisper&&!!args?.config?.whisper_model},managed_whisper_path:whisper?'C:/fixture/ggml-base.bin':null};
+    if(name==='download_model'&&args?.id==='qwen-small'){qwen=true;return {message:'done'};}
+    if(name==='download_model'&&args?.id==='whisper'){whisper=true;return {path:'C:/fixture/ggml-base.bin'};}
+    return 1;
+   }
+  };
+ },{config:defaultConfig});
+ await page.goto('/?settings=1');
+ const button=page.getByRole('button',{name:'Set up recommended models'});
+ await expect(button).toBeEnabled();
+ page.once('dialog',dialog=>dialog.dismiss());
+ await button.click();
+ const calls=()=>page.evaluate(()=> (window as unknown as {__starterCalls:string[]}).__starterCalls);
+ expect((await calls()).some(name=>name.startsWith('download_model'))).toBeFalsy();
+ page.once('dialog',dialog=>dialog.accept());
+ await button.click();
+ await expect(page.getByRole('status')).toContainText('Review the selected models');
+ expect((await calls()).filter(name=>name.startsWith('download_model'))).toEqual(['download_model:qwen-small','download_model:whisper']);
+ expect(await calls()).not.toContain('set_config');
 });
