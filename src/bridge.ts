@@ -74,6 +74,13 @@ export async function command<T=void>(name:string,args:Record<string,unknown>={}
  value=name==='scan_local_setup'?{health,managed_whisper_path:demo?path:null}:health;
  break;
  }
+ case 'managed_speech':
+ if(args.action==='status'&&new URLSearchParams(window.location.search).has('demoPythonMissing')){value={supported:true,python_available:false,installed:false,partial:false,weights_found:false,running:false,url:'http://127.0.0.1:18881'};break;}
+ if(args.action==='status'&&new URLSearchParams(window.location.search).has('demoSpeechPartial')){value={supported:true,python_available:true,installed:false,partial:true,weights_found:false,running:false,url:'http://127.0.0.1:18881'};break;}
+ throw new Error('Portable runtime installation is unavailable in UI preview.');
+ case 'managed_ollama':throw new Error('Portable runtime installation is unavailable in UI preview.');
+ case 'stop_model_wait':throw new Error('No active preview download.');
+ case 'download_model':throw new Error('Model downloads are unavailable in UI preview.');
  case 'launch_windows_model_setup':throw new Error('Model downloads are unavailable in UI preview.');
  case 'list_sources':value=[...sources];break;
  case 'ingest_source':checkSource(String(args.name),args.expectedRevision);value=storeSource(String(args.name),String(args.text));break;
@@ -93,4 +100,9 @@ export async function command<T=void>(name:string,args:Record<string,unknown>={}
 export async function subscribe(cb:(event:VoiceEvent)=>void){
  if(native)return listen<VoiceEvent>('voice-event',e=>cb(e.payload));
  emit=cb;return()=>{if(emit===cb)emit=()=>{}};
+}
+
+export async function subscribeDownloads(cb:(event:{id:string;completed:number;total:number})=>void){
+ if(native)return listen<{id:string;completed:number;total:number}>('model-download-progress',e=>cb(e.payload));
+ return ()=>{};
 }

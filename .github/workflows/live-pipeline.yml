@@ -3,6 +3,11 @@ on:
   workflow_dispatch:
   pull_request:
     paths:
+      - 'scripts/test-managed-speech-lifecycle.py'
+      - 'scripts/setup-chatterbox-runtime.ps1'
+      - 'server/chatterbox_server.py'
+      - 'scripts/test-windows-live-chatterbox.ps1'
+      - 'scripts/setup-ollama-runtime.ps1'
       - '.github/workflows/live-pipeline.yml'
       - 'scripts/test-windows-live-pipeline.ps1'
 permissions:

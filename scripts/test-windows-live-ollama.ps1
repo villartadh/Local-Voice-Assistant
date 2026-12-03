@@ -7,12 +7,13 @@ $dir = Join-Path $env:RUNNER_TEMP ('voice-ollama-' + [guid]::NewGuid().ToString(
 $server = $null
 try {
     New-Item -ItemType Directory -Path $dir | Out-Null
-    $zip = Join-Path $dir 'ollama.zip'
-    curl.exe --fail --location --silent --show-error --retry 2 --max-time 600 'https://github.com/ollama/ollama/releases/download/v0.40.18/ollama-windows-amd64.zip' -o $zip
-    if ($LASTEXITCODE -ne 0 -or (Get-FileHash $zip).Hash.ToLowerInvariant() -ne $report.server_sha256) { throw 'Ollama download or checksum failed' }
-    $bin = Join-Path $dir 'bin'
-    Expand-Archive -LiteralPath $zip -DestinationPath $bin
-    Remove-Item -LiteralPath $zip
+    $powershell = Join-Path $env:SystemRoot 'System32/WindowsPowerShell/v1.0/powershell.exe'
+    foreach ($attempt in 1,2) {
+        & $powershell -NoProfile -NonInteractive -File "$PSScriptRoot/setup-ollama-runtime.ps1" -Root $dir
+        if ($LASTEXITCODE -ne 0) { throw 'Portable runtime installer failed' }
+    }
+    $bin = Join-Path $dir 'ollama-0.40.18'
+    $report.portable_installer = 'PASS'
     $exe = Join-Path $bin 'ollama.exe'
     if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { throw 'Missing Ollama executable' }
     $env:OLLAMA_HOST = '127.0.0.1:11435'

@@ -4,7 +4,8 @@ param(
     [ValidateSet('qwen3:1.7b','qwen3:4b')][string]$ChatModel = 'qwen3:1.7b',
     [switch]$Embeddings,
     [switch]$Vision,
-    [switch]$CheckOnly
+    [switch]$CheckOnly,
+    [switch]$DownloadWhisperOnly
 )
 $ErrorActionPreference = 'Stop'
 if (-not $env:LOCALAPPDATA) { throw 'Windows LOCALAPPDATA is unavailable.' }
@@ -42,8 +43,9 @@ Write-Host "Managed Whisper location: $path"
 if ($valid) {
     Write-Host 'Whisper Base multilingual is present and SHA-256 verified.'
 } elseif (Test-Path -LiteralPath $path) {
+    if ($DownloadWhisperOnly) { throw 'Existing Whisper file failed verification; it will not be overwritten.' }
     Write-Warning 'An existing file does not match the pinned model. It will not be overwritten. Choose your own valid file in Settings, or manually move this file before retrying.'
-} elseif ((Read-Host 'Download Whisper Base multilingual (~148 MB)? [y/N]') -eq 'y') {
+} elseif ($DownloadWhisperOnly -or ((Read-Host 'Download Whisper Base multilingual (~148 MB)? [y/N]') -eq 'y')) {
     New-Item -ItemType Directory -Force -Path $dir | Out-Null
     $temp = Join-Path $dir ('.download-' + [guid]::NewGuid().ToString('N'))
     try {
@@ -86,6 +88,7 @@ if ($valid) {
         if (Test-Path -LiteralPath $temp -PathType Leaf) { Remove-Item -LiteralPath $temp -Force }
     }
 } else { Write-Host 'Whisper download skipped.' }
+if ($DownloadWhisperOnly) { return }
 if (-not $ollama) {
     Write-Host 'Ollama is not installed in its standard location or on PATH.'
     Write-Host 'Install it from https://ollama.com/download/windows; disable cloud features and restart.'

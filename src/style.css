@@ -16,3 +16,31 @@
 .orb-zone.wake-followup{--orb:#ec4d68;--orb2:#ffadad}.wake-followup .orb{animation:breathe .85s infinite}.wake-followup .wave i{animation:wave .55s alternate infinite}
 
 .orb-zone.wake-continuous{--orb:#ec4d68;--orb2:#ffadad}.wake-continuous .orb{animation:breathe .85s infinite}.wake-continuous .wave i{animation:wave .55s alternate infinite}
+
+/* Settings content must scroll rather than shrink cards/status messages. */
+.settings-window{min-height:0;overflow:hidden;grid-template-rows:minmax(0,1fr)}
+.settings-content{min-height:0;overscroll-behavior:contain}
+.settings-content>*{flex-shrink:0;min-width:0}
+.settings-content .notice{overflow:visible;max-height:none;overflow-wrap:anywhere}
+.sidebar{min-height:0;overflow-y:auto}
+.model-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.model-heading>div{min-width:0}
+.model-heading button{flex-shrink:0;width:auto}
+.model-heading p{margin:4px 0;color:var(--muted)}
+.model-card progress{width:100%;accent-color:var(--accent)}
+@media(max-width:650px){.model-heading{align-items:stretch;flex-direction:column}.model-heading button{width:100%}}
+
+.model-group{border-bottom:1px solid var(--line);padding-bottom:8px;color:var(--muted)}
+.model-recommended{display:inline-block;margin-left:6px;font-size:10px;font-weight:600;color:#8ce0bb;background:#193a37;border-radius:5px;padding:3px 6px;vertical-align:middle}
+
+.model-actions{display:flex;flex-wrap:wrap;gap:8px}.model-actions button{flex:1;min-width:120px}
+.model-card [role=status]{display:flex;flex-direction:column;gap:8px}
+/* Keep the navigation fully accessible on the minimum supported window. */
+@media(max-height:560px){
+ .sidebar{gap:10px;padding-top:12px;padding-bottom:10px}
+ .sidebar nav{gap:3px}
+ .sidebar nav button{padding:9px 12px}
+ .privacy-card{gap:3px;padding:7px 9px}
+ .privacy-card small{display:none}
+ .privacy-card svg{display:none}
+}

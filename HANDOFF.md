@@ -85,3 +85,13 @@ PR #51 corrected head b2fcccd passed engineering 46593763224 and wake detector 4
 - Installer artifact 15462798705: https://github.com/villartadh/Local-Voice-Assistant/actions/runs/46597471235/artifacts/15462798705
 - ZIP SHA-256 94811469fc52abd357f05f041f181b056c63ebb26e7df60e404469f0dd23fab0; EXE SHA-256 c188f9f3ccf11d88cbad35018f822b1e0cea437eb98f3571ceab0b4b7f4af042 (4,867,580 bytes). Expiration 2027-03-01.
 - Preserve this exact candidate; documentation-only changes do not create a new candidate. No stable release/tag. Real microphone, speakers, DPI/monitor, end-to-end installed UI with actual services and target-machine resource/accuracy acceptance remain unverified. No new source change until an actual defect or authorized milestone requires it.
+
+## Current model setup checkpoint — 2026-12-01
+PR #53 at dd02e47: Windows native installer and browser preview passed engineering run 46658135387; Windows live model and pipeline runs 46658135897 and 46658135180 passed. macOS core was cancelled and selectively retried; no full-gate or physical acceptance claim. Next increment shares a pinned CPU speech environment installer with real hosted acceptance of the actual production Chatterbox Original adapter (rather than the synthetic fixture server). It keeps default reference-free speech explicitly opt-in, rejects missing custom voices, and emits mono PCM16. New hosted evidence pending; Python 3.11 prerequisite remains, Nano/Turbo runtime and in-app speech service controls are not yet implemented. Preserve the verified v0.8.0 candidate.
+
+### 2026-12-02 managed speech checkpoint
+Prior commit 450e0ff passed all five hosted workflows (engineering 46750293726, speech 46750293688, pipeline 46750293668, models 46750293780, wake 46750294678). This increment implements explicit Start/Stop speech, checks the Original weights exist, selects the loopback endpoint in draft settings, and uses a parent-owned stdin lifetime guard. The production adapter lifecycle is exercised on hosted Windows; updated native and lifecycle gates pending. No physical UAT or stable promotion. Python 3.11 remains a prerequisite.
+
+
+### 2026-12-02 private Python checkpoint
+PR #53 at e670ad1 passed five hosted workflows: engineering 46887074240, speech 46887074352, pipeline 46887074238, models 46887074356, wake 46887074403. The non-destructive Chatterbox retry is verified. This increment adds opt-in installation of a private x64 Python 3.11 runtime via the official Python Install Manager, without replacing an existing system interpreter; a separate hosted Windows job exercises provisioning and venv creation. New CI and physical Windows acceptance are pending. Nano/Turbo and managed Kokoro remain open. Preserve the exact v0.8.0 release candidate.

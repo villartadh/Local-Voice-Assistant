@@ -1,4 +1,5 @@
 import {test,expect} from '@playwright/test';
+import {defaultConfig} from '../../src/contracts';
 test('assistant text, cancel, clear and settings',async({page})=>{
  await page.goto('/');
  await expect(page.getByText('Interface preview — no microphone or AI services connected.')).toBeVisible();
@@ -307,4 +308,135 @@ test('PDF import previews embedded text and rejects an invalid PDF',async({page}
  await expect(page.getByText('Invalid PDF header',{exact:false})).toBeVisible();
  await expect(page.getByLabel('Source name')).toHaveValue('prices.pdf');
  await expect(page.getByPlaceholder('Paste your notes here…')).toHaveValue('Shop price 25 pesos');
+});
+
+test('models catalog and preview failure are explicit; navigation resets scroll',async({page})=>{
+ await page.goto('/?settings=1&setup=1&demoModels=1');
+ await page.getByRole('button',{name:'Download models',exact:true}).click();
+ await expect(page.getByRole('heading',{name:'Models',exact:true})).toBeVisible();
+ await expect(page.getByRole('button',{name:'Download',exact:true})).toHaveCount(9);
+ await page.getByRole('button',{name:'Refresh installed models'}).click();
+ await expect(page.getByText('Installed tag detected')).toHaveCount(3);
+ page.once('dialog',d=>d.accept());
+ await page.getByRole('button',{name:'Download',exact:true}).first().click();
+ await expect(page.getByRole('status')).toContainText('unavailable in UI preview');
+ await page.getByRole('button',{name:'Diagnostics',exact:true}).click();
+ await page.getByRole('button',{name:'Check services'}).click();
+ const notice=page.getByRole('status');
+ await expect(notice).toContainText('Checked saved settings');
+ expect(await notice.evaluate(e=>e.scrollHeight<=e.clientHeight+1)).toBe(true);
+ await page.getByRole('button',{name:'Models',exact:true}).click();
+ expect(await page.locator('.settings-content').evaluate(e=>e.scrollTop)).toBe(0);
+});
+
+for(const [width,height] of [[800,720],[620,500],[1000,850]]) test('models layout evidence '+width+'x'+height,async({page},testInfo)=>{
+ await page.setViewportSize({width,height});await page.goto('/?settings=1&demoModels=1');
+ await page.getByRole('button',{name:'Models',exact:true}).click();
+ await expect(page.getByRole('heading',{name:'Models',exact:true})).toBeVisible();
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+ await page.screenshot({path:testInfo.outputPath('models.png')});
+ await page.getByRole('heading',{name:/Chatterbox Nano/}).scrollIntoViewIfNeeded();
+ await page.screenshot({path:testInfo.outputPath('voice-models.png')});
+ await page.getByRole('button',{name:'Diagnostics',exact:true}).click();
+ await page.getByRole('button',{name:'Check services'}).click();
+ await expect(page.getByRole('status')).toContainText('Checked saved settings');
+ await page.screenshot({path:testInfo.outputPath('diagnostics.png')});
+});
+
+test('installed model can be selected and saved directly from Models',async({page})=>{
+ await page.goto('/?settings=1&demoModels=1');
+ await page.getByRole('button',{name:'Models',exact:true}).click();
+ await page.getByRole('button',{name:'Refresh installed models'}).click();
+ await page.getByRole('button',{name:'Use Qwen3 1.7B',exact:true}).click();
+ await expect(page.getByRole('status')).toContainText('Selected qwen3:1.7b');
+ await page.getByRole('button',{name:'Save settings',exact:true}).click();
+ await page.getByRole('button',{name:'Config',exact:true}).click();
+ await expect(page.getByLabel('Chat model')).toHaveValue('qwen3:1.7b');
+});
+
+test('portable runtime controls clearly reject preview installation',async({page})=>{
+ await page.goto('/?settings=1');
+ await page.getByRole('button',{name:'Models',exact:true}).click();
+ await expect(page.getByRole('heading',{name:'Portable Ollama runtime (Windows)'})).toBeVisible();
+ await expect(page.getByRole('button',{name:'Start',exact:true})).toBeDisabled();
+ await page.getByRole('button',{name:'Check runtime'}).click();
+ await expect(page.getByRole('status')).toContainText('unavailable in UI preview');
+});
+
+test('Chatterbox runtime controls distinguish installation from speech readiness',async({page})=>{
+ await page.goto('/?settings=1');
+ await page.getByRole('button',{name:'Models',exact:true}).click();
+ await expect(page.getByRole('heading',{name:'Chatterbox Original runtime (Windows)'})).toBeVisible();
+ await expect(page.getByText('This installs the speech dependencies, not the model weights or a running service.',{exact:false})).toBeVisible();
+ await expect(page.getByRole('button',{name:'Start speech',exact:true})).toBeDisabled();
+ await expect(page.getByRole('button',{name:'Stop speech',exact:true})).toBeDisabled();
+ await page.getByRole('button',{name:'Check speech runtime'}).click();
+ await expect(page.getByRole('status')).toContainText('unavailable in UI preview');
+});
+
+
+test('partial speech setup offers explicit non-destructive retry',async({page})=>{
+ await page.goto('/?settings=1&demoSpeechPartial=1');
+ await page.getByRole('button',{name:'Models',exact:true}).click();
+ await page.getByRole('button',{name:'Check speech runtime'}).click();
+ const retry=page.getByRole('button',{name:'Retry Chatterbox installation'});
+ await expect(retry).toBeEnabled();
+ page.once('dialog',async d=>{expect(d.message()).toContain('retained');await d.dismiss();});
+ await retry.click();
+ await expect(retry).toBeEnabled();
+ page.once('dialog',d=>d.accept());
+ await retry.click();
+ await expect(page.getByRole('status')).toContainText('unavailable in UI preview');
+});
+
+
+test('missing Python offers explicit private runtime provisioning',async({page})=>{
+ await page.goto('/?settings=1&demoPythonMissing=1');
+ await page.getByRole('button',{name:'Models',exact:true}).click();
+ await page.getByRole('button',{name:'Check speech runtime'}).click();
+ const install=page.getByRole('button',{name:'Install Python 3.11 runtime'});
+ await expect(install).toBeEnabled();
+ await expect(page.getByRole('button',{name:'Install Chatterbox Original runtime'})).toBeDisabled();
+ page.once('dialog',async d=>{expect(d.message()).toContain('private');await d.dismiss();});
+ await install.click();
+ await expect(install).toBeEnabled();
+ page.once('dialog',d=>d.accept());
+ await install.click();
+ await expect(page.getByRole('status')).toContainText('unavailable in UI preview');
+});
+
+test('native starter setup waits for consent and downloads only missing models',async({page})=>{
+ await page.addInitScript(({config})=>{
+  const calls:string[]=[];
+  let whisper=false,qwen=false;
+  const state=window as unknown as {__starterCalls:string[];__TAURI_INTERNALS__:unknown;__TAURI_EVENT_PLUGIN_INTERNALS__:unknown};
+  state.__starterCalls=calls;
+  state.__TAURI_EVENT_PLUGIN_INTERNALS__={unregisterListener:()=>{}};
+  state.__TAURI_INTERNALS__={
+   transformCallback:()=>1,
+   invoke:async(name:string,args?:{id?:string;config?:{whisper_model?:string}})=>{
+    calls.push(args?.id?name+':'+args.id:name);
+    if(name==='get_config')return config;
+    if(name==='get_setup_required')return true;
+    if(name==='get_hotkey_status')return {talk_registered:false,dismiss_registered:false};
+    if(name==='list_sources')return [];
+    if(name==='scan_local_setup')return {health:{ollama_reachable:true,available_models:qwen?['qwen3:1.7b']:[],whisper_file_exists:whisper&&!!args?.config?.whisper_model},managed_whisper_path:whisper?'C:/fixture/ggml-base.bin':null};
+    if(name==='download_model'&&args?.id==='qwen-small'){qwen=true;return {message:'done'};}
+    if(name==='download_model'&&args?.id==='whisper'){whisper=true;return {path:'C:/fixture/ggml-base.bin'};}
+    return 1;
+   }
+  };
+ },{config:defaultConfig});
+ await page.goto('/?settings=1');
+ const button=page.getByRole('button',{name:'Set up recommended models'});
+ await expect(button).toBeEnabled();
+ page.once('dialog',dialog=>dialog.dismiss());
+ await button.click();
+ const calls=()=>page.evaluate(()=> (window as unknown as {__starterCalls:string[]}).__starterCalls);
+ expect((await calls()).some(name=>name.startsWith('download_model'))).toBeFalsy();
+ page.once('dialog',dialog=>dialog.accept());
+ await button.click();
+ await expect(page.getByRole('status')).toContainText('Review the selected models');
+ expect((await calls()).filter(name=>name.startsWith('download_model'))).toEqual(['download_model:qwen-small','download_model:whisper']);
+ expect(await calls()).not.toContain('set_config');
 });
