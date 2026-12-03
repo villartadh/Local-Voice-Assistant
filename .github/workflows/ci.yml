@@ -61,6 +61,15 @@ jobs:
           $ErrorActionPreference='Stop'
           $script=(Resolve-Path 'scripts/setup-ollama-runtime.ps1').Path
           $ps=Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+          function Assert-SetupExit([string]$RootPath,[int]$Expected,[string]$CaseName) {
+            # Expected nonzero child exits are data, not failures of the runner's shell.
+            $arguments='-NoProfile -NonInteractive -File "{0}" -Root "{1}"' -f $script,$RootPath
+            $child=Start-Process -FilePath $ps -ArgumentList $arguments -NoNewWindow -Wait -PassThru
+            if ($child.ExitCode -ne $Expected) {
+              throw ('{0}: expected installer exit {1}; received {2}' -f $CaseName,$Expected,$child.ExitCode)
+            }
+            Write-Host ('{0}: PASS (exit {1})' -f $CaseName,$Expected)
+          }
           $fixture=Join-Path $env:RUNNER_TEMP ('jarvis-portable-exits-'+[Guid]::NewGuid().ToString('N'))
           New-Item -ItemType Directory -Path $fixture | Out-Null
           try {
@@ -68,17 +77,17 @@ jobs:
             New-Item -ItemType Directory -Path $incomplete | Out-Null
             $marker=Join-Path $incomplete 'keep.txt'
             Set-Content -LiteralPath $marker -Value 'keep this fixture'
-            & $ps -NoProfile -NonInteractive -File $script -Root $fixture
-            if ($LASTEXITCODE -ne 24 -or !(Test-Path -LiteralPath $marker)) { throw 'Incomplete installation exit/preservation failed.' }
+            Assert-SetupExit $fixture 24 'Incomplete installation'
+            if (!(Test-Path -LiteralPath $marker -PathType Leaf)) { throw 'Incomplete installation was not preserved.' }
             Set-Content -LiteralPath (Join-Path $incomplete 'ollama.exe') -Value 'not executable: fixture only'
             Set-Content -LiteralPath (Join-Path $incomplete 'jarvis-runtime.sha256') -Value 'ca97292ac1e9acc77fcf473bb2741fa6acd12e3798f261b419680068b7cc4c16'
-            & $ps -NoProfile -NonInteractive -File $script -Root $fixture
-            if ($LASTEXITCODE -ne 0) { throw 'Existing installation marker handling failed.' }
-            & $ps -NoProfile -NonInteractive -File $script -Root (Join-Path $marker 'blocked')
-            if ($LASTEXITCODE -ne 20 -or !(Test-Path -LiteralPath $marker -PathType Leaf)) { throw 'Storage/access exit handling failed.' }
+            Assert-SetupExit $fixture 0 'Existing installation marker'
+            Assert-SetupExit ([System.IO.Path]::Combine($marker,'blocked')) 20 'Blocked destination'
+            if (!(Test-Path -LiteralPath $marker -PathType Leaf)) { throw 'Blocked destination fixture was not preserved.' }
           } finally {
             Remove-Item -LiteralPath $fixture -Recurse -Force
           }
+          exit 0
       - name: Prepare Windows-native Whisper bindings
         shell: pwsh
         run: ./scripts/prepare-windows-build.ps1
