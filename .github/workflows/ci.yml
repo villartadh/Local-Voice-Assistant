@@ -55,6 +55,30 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - run: npm ci
       - run: npm run build
+      - name: Verify portable installer failure handling without network
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $script=(Resolve-Path 'scripts/setup-ollama-runtime.ps1').Path
+          $ps=Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+          $fixture=Join-Path $env:RUNNER_TEMP ('jarvis-portable-exits-'+[Guid]::NewGuid().ToString('N'))
+          New-Item -ItemType Directory -Path $fixture | Out-Null
+          try {
+            $incomplete=Join-Path $fixture 'ollama-0.40.18'
+            New-Item -ItemType Directory -Path $incomplete | Out-Null
+            $marker=Join-Path $incomplete 'keep.txt'
+            Set-Content -LiteralPath $marker -Value 'keep this fixture'
+            & $ps -NoProfile -NonInteractive -File $script -Root $fixture
+            if ($LASTEXITCODE -ne 24 -or !(Test-Path -LiteralPath $marker)) { throw 'Incomplete installation exit/preservation failed.' }
+            Set-Content -LiteralPath (Join-Path $incomplete 'ollama.exe') -Value 'not executable: fixture only'
+            Set-Content -LiteralPath (Join-Path $incomplete 'jarvis-runtime.sha256') -Value 'ca97292ac1e9acc77fcf473bb2741fa6acd12e3798f261b419680068b7cc4c16'
+            & $ps -NoProfile -NonInteractive -File $script -Root $fixture
+            if ($LASTEXITCODE -ne 0) { throw 'Existing installation marker handling failed.' }
+            & $ps -NoProfile -NonInteractive -File $script -Root (Join-Path $marker 'blocked')
+            if ($LASTEXITCODE -ne 20 -or !(Test-Path -LiteralPath $marker -PathType Leaf)) { throw 'Storage/access exit handling failed.' }
+          } finally {
+            Remove-Item -LiteralPath $fixture -Recurse -Force
+          }
       - name: Prepare Windows-native Whisper bindings
         shell: pwsh
         run: ./scripts/prepare-windows-build.ps1

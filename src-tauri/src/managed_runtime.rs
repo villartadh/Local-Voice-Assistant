@@ -2,6 +2,30 @@ use serde_json::{json,Value};
 use tauri::Manager;
 pub const SPEECH_URL: &str = "http://127.0.0.1:18881";
 pub const PORTABLE_URL: &str = "http://127.0.0.1:11435";
+#[cfg(any(windows,test))]
+fn portable_install_failure(status:Option<i32>)->&'static str{
+    match status{
+        Some(20)=>"Portable Ollama could not write its files. Check free disk space and access to your Windows profile.",
+        Some(21)=>"The pinned Ollama package could not download. Check the internet connection and retry, or open the official Windows Ollama app.",
+        Some(22)=>"The Ollama download failed its integrity check and was not installed. Retry the official download.",
+        Some(23)=>"The Ollama package could not unpack or finish installing. Check free disk space and access to your Windows profile.",
+        Some(24)=>"The existing portable Ollama installation is incomplete. It was not overwritten. You can open the official Windows Ollama app instead.",
+        _=>"Windows did not complete the portable setup script. Its exact cause is unknown. Do not change Windows Script Policy; you can open the official Windows Ollama app instead.",
+    }
+}
+
+#[cfg(test)]
+mod portable_install_tests{
+    use super::portable_install_failure;
+    #[test]
+    fn portable_setup_errors_report_only_known_stages(){
+        for (code, clue) in [(20,"free disk space"),(21,"could not download"),(22,"integrity check"),
+            (23,"could not unpack"),(24,"not overwritten"),(1,"exact cause is unknown")]{ 
+            assert!(portable_install_failure(Some(code)).contains(clue));
+        }
+        assert!(portable_install_failure(None).contains("Do not change Windows Script Policy"));
+    }
+}
 #[cfg(windows)]
 mod windows {
     use super::*;
@@ -180,7 +204,7 @@ mod windows {
                     let deadline=Instant::now()+Duration::from_secs(3600);
                     loop {match child.try_wait(){
                         Ok(Some(status)) if status.success()=>return Ok(()),
-                        Ok(Some(_))=>return Err("Portable installation failed; check network, storage and Windows script policy."),
+                        Ok(Some(status))=>return Err(portable_install_failure(status.code())),
                         Ok(None) if Instant::now()<deadline=>std::thread::sleep(Duration::from_millis(300)),
                         _=>{let _=child.kill();let _=child.wait();return Err("Portable runtime installation timed out.");}
                     }}
